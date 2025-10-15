@@ -1,0 +1,95 @@
+-A private school encounters  a problem with endless queues and jostling when students are out, and the staff must be assured that only authorized students who have completed their classes or are authorized by their parents. 
+
+-Being a mobile developer that has expertise in flutter and appwrite , the school wants you to develop a mobile app using flutter and appwrite, where the students get verified in real time by scanning a QR code unique to every student , and to minimize the time of waiting to automate the verification process, and save every exit precisely (who’s out,what time,who’s the agent that let them out)The mobile application should have a splash screen, an auth screen, a home screen, and a scan screen.
+
+-The task that you should  complete:
+
+-Project Setup
+  Use stable and maintained Flutter and Appwrite libraries (e.g. appwrite, mobile_scanner, flutter_svg).
+  Configure the project with Appwrite:
+  Install SDK
+  Initialize the client
+  Set up the collections
+
+-Splash Screen
+  Display a logo and a loading indicator.
+  After loading, check the authentication status via Appwrite.
+  If connected → redirect to HomeScreen.
+  If not connected → redirect to AuthScreen.
+
+- AuthScreen
+  Center a logo, an email field, a password field, and a “Log In” button.
+  Use Appwrite to authenticate the user.
+  If there’s an error (e.g. invalid email), display the message:
+“Authentication error”
+
+- HomeScreen
+  Display a logo in the top-left corner.
+  Display a “Log Out” button in the top-right corner.
+  Center a full-width button with:
+  Text: “Scan a QR Code for Exit”
+  A QR icon on the left.
+  On click → navigate to ScanScreen.
+
+-ScanScreen
+  Display the camera view using the mobile_scanner library (check permissions before access).
+  After scanning:
+  Extract the QR code value (the student’s unique ID).
+  Query the students collection in Appwrite to get the student’s data.
+  Check the autorise field:
+  If autorise == true:
+  Display the results with fields: name, surname, class, and regime.
+  Create a new record in the logs collection with:
+  eleve = scanned QR code
+  agent = full name of the logged-in user
+  date_scanne = current date (ISO 8601 format)
+  status = "AUTORISE"
+  If autorise == false:
+  Display an error message:
+“ This student is not authorized to leave!”
+  Do not log the attempt in logs.
+  Handle errors (e.g. invalid QR code, camera permission issues, Appwrite errors) with clear messages.
+
+- Appwrite Data Structure
+
+Collection: students
+  id (string, auto-generated)
+  nom (string)
+  prenom (string)
+  code (string, 15 digits)
+  classe (string)
+  regime (string)
+  autorise (boolean) → New field to check if the student is authorized to leave.
+
+Collection: logs
+  id (string, auto-generated)
+  eleve (string)
+  agent (string)
+  code (string)
+  date_scanne (datetime)
+  status (string) → "AUTORISE" or "REFUSE" (for unauthorized attempts
+
+- CSV File Generation
+
+ Create a CSV file containing 200 student records for importing into the students collection:
+  nom and prenom: Arabic names written in Latin characters (e.g., Ahmed, Fatima, Karim, Sara).
+  code: Random number between 10 and 15 digits (e.g., 12345678901, 98765432101234).
+  classe: Randomly chosen from:
+"5 A", "5 D", "3 B", "6 A", "4 A", "3 A", "4 C", "6 D".
+  regime: Randomly chosen from:
+"PANIER REPAS", "EXTERNE LIBRE", "DEMI-PENSIONNAIRE DANS L'ETABLISSEMENT".
+  autorise: 80% set to true (authorized students), 20% set to false (unauthorized, for testing).
+
+
+-Expected Deliverables
+  -Complete Flutter code:
+  Fully functional app with all screens.
+  Dynamic authorization check using the authorize field.
+  Proper error and permission handling.
+  Full Appwrite integration (authentication, read/write in collections).
+  -Generated CSV file:
+  Valid format (students.csv), ready for import into Appwrite.
+  -Technical documentation:
+  Steps for Appwrite configuration (collection creation, security rules).
+  List of dependencies used with their versions.
+

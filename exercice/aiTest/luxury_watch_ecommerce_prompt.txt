@@ -1,0 +1,206 @@
+# Luxury Timepiece Haven – E-commerce Prompt Specification
+
+## 1. Context & Problem Statement
+The luxury watch market needs a modern, engaging online platform that offers a seamless shopping experience. Traditional watch e-commerce sites often lack the sophistication and visual appeal that luxury timepiece enthusiasts expect. We need a platform that combines elegant design with intuitive functionality.
+
+## 2. Project Overview
+Create a high-end e-commerce platform using React and Vite that showcases luxury watches with an emphasis on visual presentation and user experience. The site should feel premium, with smooth animations, high-quality imagery, and an intuitive shopping flow.
+
+### Target Audience
+- Luxury watch enthusiasts
+- High-end shoppers
+- Watch collectors
+- Fashion-conscious consumers
+
+## 3. Features & Requirements
+
+### 3.1 Project Setup
+- Technologies:
+  - React 18+ with Vite
+  - Redux Toolkit for state management
+  - React Router v6 for navigation
+  - Framer Motion for animations
+  - TailwindCSS for styling
+  - React Query for API handling
+  - React Hook Form for form management
+  - Stripe for payments
+  - Firebase for backend services
+
+### 3.2 Screens & User Flow
+
+#### Homepage
+- Hero section with dynamic watch showcase
+  - 3D rotating watch display
+  - Parallax scrolling effects
+  - Featured collections slider
+- New Arrivals section
+- Popular Categories
+- Brand Spotlight section
+- Newsletter signup with premium incentive
+
+#### Product Listing Page
+- Advanced filtering system:
+  - Price range
+  - Brand
+  - Movement type (Automatic, Quartz, etc.)
+  - Case material
+  - Strap type
+  - Complications
+- Grid/List view toggle
+- Smooth animation on filter changes
+- Sort by price, popularity, newest
+- Load more button with skeleton loading
+
+#### Product Detail Page
+- 360° watch viewer
+- Multiple high-res images
+- Zoom functionality
+- Specifications table
+- Related watches carousel
+- Add to wishlist
+- Size guide
+- Authenticity guarantee section
+- Finance options calculator
+
+#### Shopping Cart & Checkout
+- Mini cart drawer
+- Real-time shipping calculator
+- Save for later feature
+- Express checkout option
+- Multiple payment methods
+- Gift wrapping option
+- Order summary with tax calculation
+
+#### User Dashboard
+- Order history with tracking
+- Wishlist management
+- Watch collection showcase
+- Service history
+- Personal preferences
+- Saved payments
+- Address book
+
+### 3.3 Data Model
+
+#### Products Collection
+```javascript
+{
+  id: string,
+  name: string,
+  brand: string,
+  price: number,
+  originalPrice: number,
+  specifications: {
+    movement: string,
+    caseMaterial: string,
+    caseSize: number,
+    waterResistance: string,
+    strapMaterial: string,
+    complications: string[]
+  },
+  images: string[],
+  modelYear: number,
+  inStock: boolean,
+  featured: boolean,
+  popularity: number,
+  ratings: {
+    average: number,
+    count: number
+  }
+}
+```
+
+#### Users Collection
+```javascript
+{
+  id: string,
+  email: string,
+  name: string,
+  wishlist: string[],
+  orders: string[],
+  addresses: Address[],
+  preferences: {
+    favoriteBrands: string[],
+    sizePref: number,
+    stylePref: string[]
+  }
+}
+```
+
+### 3.4 Design System
+
+#### Color Palette
+- Primary: #1A1A1A (Rich Black)
+- Secondary: #C9B037 (Gold)
+- Accent: #D4AF37 (Metallic Gold)
+- Background: #FFFFFF
+- Text: #333333
+- Error: #D32F2F
+- Success: #2E7D32
+
+#### Typography
+- Headings: "Playfair Display"
+- Body: "Raleway"
+- Price/Numbers: "Montserrat"
+
+#### UI Elements
+- Buttons: Subtle hover effects with gold accents
+- Cards: Minimal shadows with hover lift effect
+- Inputs: Bottom border only, animated focus states
+- Loading states: Elegant shimmer effects
+
+## 4. Acceptance Criteria & Deliverables
+
+### Code Quality
+- Clean, modular React components
+- Proper state management implementation
+- Responsive design (mobile-first)
+- Performance optimization
+  - Lazy loading of images
+  - Code splitting
+  - Cached API responses
+  - Optimized bundle size
+
+### User Experience
+- Page load time under 2 seconds
+- Smooth transitions between pages
+- No layout shifts during loading
+- Intuitive navigation
+- Clear error messages
+- Form validation feedback
+
+### Documentation
+- Setup instructions
+- Component documentation
+- API integration guide
+- Deployment guide
+- Performance optimization notes
+
+## 5. Notes & Best Practices
+
+### Development
+- Use absolute imports
+- Implement proper error boundaries
+- Create reusable components
+- Follow proper Git workflow
+- Write meaningful commit messages
+
+### Performance
+- Implement proper image optimization
+- Use React.memo where beneficial
+- Implement proper loading states
+- Cache API responses appropriately
+
+### Security
+- Implement proper input sanitization
+- Use secure payment processing
+- Protect user data
+- Follow GDPR guidelines
+
+### Testing
+- Unit tests for utility functions
+- Integration tests for main flows
+- E2E tests for critical paths
+- Performance monitoring
+
+This e-commerce platform should deliver a premium shopping experience that matches the luxury nature of the products being sold, with attention to detail in both functionality and design.

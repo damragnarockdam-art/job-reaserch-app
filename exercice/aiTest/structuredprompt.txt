@@ -1,0 +1,45 @@
+Here is a generic prompt structure template with best practices, abstracted from your project context:
+
+---
+
+# [Project Title] – Prompt Specification
+
+## 1. Context & Problem Statement
+Briefly describe the general problem or challenge to be solved. State why it matters and who is affected.
+
+## 2. Project Overview
+Summarize the expected solution, the role of the developer, and the main objectives.
+
+## 3. Features & Requirements
+
+### 3.1 Project Setup
+- Specify required technologies, frameworks, and libraries.
+- Outline initial setup steps (e.g., SDK installation, configuration).
+
+### 3.2 Screens & User Flow (if applicable)
+- List main screens/pages/components.
+- For each, describe:
+  - Key UI elements and layout.
+  - Navigation and user actions.
+  - Success and error states.
+
+### 3.3 Data Model / Structure
+- Define main data entities, fields, and relationships.
+- Specify any important validation or business rules.
+
+### 3.4 Data Import/Export (if applicable)
+- Describe any required data generation, import, or export processes.
+- Specify formats, sample data, and edge cases.
+
+## 4. Acceptance Criteria & Deliverables
+- List all deliverables (code, documentation, assets).
+- Define clear success criteria for each feature.
+- Include requirements for error handling, security, and performance.
+
+## 5. Notes & Best Practices
+- Recommend UI/UX, code quality, and security best practices.
+- Mention any conventions, standards, or guidelines to follow.
+
+---
+
+This structure ensures clarity, completeness, and ease of use for any software development prompt.
