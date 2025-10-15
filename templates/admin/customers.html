@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Admin - Customers Management</h2>
+
+<div class="card">
+    <div class="card-body">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Full Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Customer Code</th>
+                    <th>BW Quota</th>
+                    <th>Color Quota</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for customer in customers %}
+                <tr>
+                    <td>{{ customer.full_name }}</td>
+                    <td>{{ customer.email }}</td>
+                    <td>{{ customer.phone }}</td>
+                    <td>{{ customer.customer_code }}</td>
+                    <td>{{ customer.bw_quota_used }} / {{ customer.bw_quota_total }}</td>
+                    <td>{{ customer.color_quota_used }} / {{ customer.color_quota_total }}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary">View Orders</button>
+                        <button class="btn btn-sm btn-outline-secondary">Modify Quota</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

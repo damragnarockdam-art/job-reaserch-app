@@ -232,6 +232,50 @@ def admin_dashboard():
     return render_template('admin/dashboard.html', total_orders=total_orders, 
                           canceled_orders=canceled_orders, completed_orders=completed_orders,
                           new_orders=new_orders, agents=agents)
+@app.route('/admin/orders')
+def admin_orders():
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get all orders
+    cursor.execute("SELECT o.*, c.full_name as customer_name, a.full_name as agent_name FROM orders o LEFT JOIN customers c ON o.customer_id = c.customer_id LEFT JOIN agents a ON o.agent_id = a.agent_id ORDER BY o.created_at DESC")
+    orders = cursor.fetchall()
+    
+    cursor.close()
+    
+    return render_template('admin/orders.html', orders=orders)
+
+@app.route('/admin/agents')
+def admin_agents():
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get all agents
+    cursor.execute("SELECT * FROM agents ORDER BY created_at DESC")
+    agents = cursor.fetchall()
+    
+    cursor.close()
+    
+    return render_template('admin/agents.html', agents=agents)
+
+@app.route('/admin/customers')
+def admin_customers():
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get all customers
+    cursor.execute("SELECT * FROM customers ORDER BY created_at DESC")
+    customers = cursor.fetchall()
+    
+    cursor.close()
+    
+    return render_template('admin/customers.html', customers=customers)
 
 if __name__ == '__main__':
     app.run(debug=True)

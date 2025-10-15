@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Admin Dashboard</h2>
+
+<div class="row">
+    <div class="col-md-4">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <h5>Total Orders (This Month)</h5>
+                <h2>{{ total_orders }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card bg-warning text-dark">
+            <div class="card-body">
+                <h5>Canceled Orders</h5>
+                <h2>{{ canceled_orders }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <h5>Completed Orders</h5>
+                <h2>{{ completed_orders }}</h2>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5>New Orders</h5>
+            </div>
+            <div class="card-body">
+                {% if new_orders %}
+                    {% for order in new_orders %}
+                    <div class="border p-3 mb-2">
+                        <div class="row">
+                            <div class="col-md-8">
+                                <strong>Order: {{ order.order_code }}</strong><br>
+                                Customer: {{ order.customer_name }}<br>
+                                Created: {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}
+                            </div>
+                            <div class="col-md-4 text-end">
+                                <button class="btn btn-sm btn-outline-primary">Assign</button>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p>No new orders</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5>Available Agents</h5>
+            </div>
+            <div class="card-body">
+                {% if agents %}
+                    {% for agent in agents %}
+                    <div class="border p-3 mb-2">
+                        <strong>{{ agent.full_name }}</strong><br>
+                        {{ agent.email }}<br>
+                        <small class="text-muted">Code: {{ agent.agent_code }}</small>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p>No agents available</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
