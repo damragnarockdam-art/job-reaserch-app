@@ -47,7 +47,20 @@
                                 Created: {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}
                             </div>
                             <div class="col-md-4 text-end">
-                                <button class="btn btn-sm btn-outline-primary">Assign</button>
+                                <div class="dropdown">
+                                    <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                        Assign
+                                    </button>
+                                    <form method="POST" action="{{ url_for('assign_order', order_id=order.order_id) }}" class="dropdown-menu p-2">
+                                        <select name="agent_id" class="form-select mb-2" required>
+                                            <option value="">Select Agent</option>
+                                            {% for agent in agents %}
+                                            <option value="{{ agent.agent_id }}">{{ agent.full_name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-primary">Assign</button>
+                                    </form>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -62,20 +75,106 @@
     <div class="col-md-6">
         <div class="card">
             <div class="card-header">
-                <h5>Available Agents</h5>
+                <h5>CSV Import</h5>
             </div>
             <div class="card-body">
-                {% if agents %}
-                    {% for agent in agents %}
-                    <div class="border p-3 mb-2">
-                        <strong>{{ agent.full_name }}</strong><br>
-                        {{ agent.email }}<br>
-                        <small class="text-muted">Code: {{ agent.agent_code }}</small>
+                <div class="row">
+                    <div class="col-md-4">
+                        <form method="POST" action="{{ url_for('import_customers') }}" enctype="multipart/form-data">
+                            <label class="btn btn-outline-primary w-100">
+                                Import Customers
+                                <input type="file" name="file" accept=".csv" hidden>
+                            </label>
+                        </form>
                     </div>
-                    {% endfor %}
-                {% else %}
-                    <p>No agents available</p>
-                {% endif %}
+                    <div class="col-md-4">
+                        <form method="POST" action="{{ url_for('import_agents') }}" enctype="multipart/form-data">
+                            <label class="btn btn-outline-info w-100">
+                                Import Agents
+                                <input type="file" name="file" accept=".csv" hidden>
+                            </label>
+                        </form>
+                    </div>
+                    <div class="col-md-4">
+                        <form method="POST" action="{{ url_for('import_orders') }}" enctype="multipart/form-data">
+                            <label class="btn btn-outline-success w-100">
+                                Import Orders
+                                <input type="file" name="file" accept=".csv" hidden>
+                            </label>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h5>Customer Quota Management</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>Customer</th>
+                            <th>Email</th>
+                            <th>BW Quota</th>
+                            <th>Color Quota</th>
+                            <th>Used BW</th>
+                            <th>Used Color</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for customer in customers %}
+                        <tr>
+                            <td>{{ customer.full_name }}</td>
+                            <td>{{ customer.email }}</td>
+                            <td>{{ customer.bw_quota_total }}</td>
+                            <td>{{ customer.color_quota_total }}</td>
+                            <td>{{ customer.bw_quota_used }}</td>
+                            <td>{{ customer.color_quota_used }}</td>
+                            <td>
+                                <form method="POST" action="{{ url_for('reset_quota', customer_id=customer.customer_id) }}" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-warning" onclick="return confirm('Are you sure you want to reset this quota?')">Reset</button>
+                                </form>
+                                <button type="button" class="btn btn-sm btn-info" data-bs-toggle="modal" data-bs-target="#modifyQuotaModal{{ customer.customer_id }}">Modify</button>
+                            </td>
+                        </tr>
+                        
+                        <!-- Modal for modifying quota -->
+                        <div class="modal fade" id="modifyQuotaModal{{ customer.customer_id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Modify Quota for {{ customer.full_name }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <form method="POST" action="{{ url_for('modify_quota', customer_id=customer.customer_id) }}">
+                                        <div class="modal-body">
+                                            <div class="mb-3">
+                                                <label class="form-label">BW Quota Total</label>
+                                                <input type="number" class="form-control" name="bw_quota_total" value="{{ customer.bw_quota_total }}" required>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">Color Quota Total</label>
+                                                <input type="number" class="form-control" name="color_quota_total" value="{{ customer.color_quota_total }}" required>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                            <button type="submit" class="btn btn-primary">Save Changes</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>

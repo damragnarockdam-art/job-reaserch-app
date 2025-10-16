@@ -22,10 +22,54 @@
                     <td>{{ order.order_code }}</td>
                     <td>{{ order.customer_name or 'N/A' }}</td>
                     <td>{{ order.agent_name or 'Unassigned' }}</td>
-                    <td><span class="badge bg-{{ 'primary' if order.status == 'pending' else 'warning' if order.status == 'confirmed' else 'info' if order.status == 'in_progress' else 'success' if order.status == 'completed' else 'danger' }}">{{ order.status.title() }}</span></td>
+                    <td><span class="badge bg-{{ 'primary' if order.status == 'pending' else 'warning' if order.status == 'confirmed' else 'info' if order.status == 'in_progress' else 'success' if order.status == 'completed' else 'danger' if order.status == 'canceled' else 'secondary' }}">{{ order.status.title() }}</span></td>
                     <td>{{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
                     <td>
-                        <button class="btn btn-sm btn-outline-primary">View</button>
+                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#orderDetailsModal{{ order.order_id }}">View</button>
+                        
+                        <!-- Order Details Modal -->
+                        <div class="modal fade" id="orderDetailsModal{{ order.order_id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Order Details - {{ order.order_code }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <p><strong>Customer:</strong> {{ order.customer_name or 'N/A' }}</p>
+                                        <p><strong>Agent:</strong> {{ order.agent_name or 'Unassigned' }}</p>
+                                        <p><strong>Status:</strong> {{ order.status.title() }}</p>
+                                        <p><strong>Created:</strong> {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                        <p><strong>File:</strong> {{ order.file_path or 'No file uploaded' }}</p>
+                                        <p><strong>Copies (BW):</strong> {{ order.num_copies_bw }}</p>
+                                        <p><strong>Copies (Color):</strong> {{ order.num_copies_color }}</p>
+                                        <p><strong>Double Sided:</strong> {{ 'Yes' if order.is_double_sided else 'No' }}</p>
+                                        <p><strong>Orientation:</strong> {{ order.orientation.title() }}</p>
+                                        <p><strong>Size:</strong> {{ order.sheet_size }}</p>
+                                        <p><strong>Comments:</strong> {{ order.comments or 'None' }}</p>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                        {% if order.status == 'pending' %}
+                                            <div class="dropdown">
+                                                <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                                    Assign
+                                                </button>
+                                                <form method="POST" action="{{ url_for('assign_order', order_id=order.order_id) }}" class="dropdown-menu p-2">
+                                                    <select name="agent_id" class="form-select mb-2" required>
+                                                        <option value="">Select Agent</option>
+                                                        {% for agent in agents %}
+                                                        <option value="{{ agent.agent_id }}">{{ agent.full_name }}</option>
+                                                        {% endfor %}
+                                                    </select>
+                                                    <button type="submit" class="btn btn-sm btn-primary">Assign</button>
+                                                </form>
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </td>
                 </tr>
                 {% endfor %}

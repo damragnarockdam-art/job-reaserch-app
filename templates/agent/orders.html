@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Agent - Orders Management</h2>
+
+<div class="card">
+    <div class="card-body">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Order Code</th>
+                    <th>Customer</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                <tr>
+                    <td>{{ order.order_code }}</td>
+                    <td>{{ order.customer_name }}</td>
+                    <td><span class="badge bg-{{ 'primary' if order.status == 'pending' else 'warning' if order.status == 'confirmed' else 'info' if order.status == 'in_progress' else 'success' if order.status == 'completed' else 'danger' if order.status == 'canceled' else 'secondary' }}">{{ order.status.title() }}</span></td>
+                    <td>{{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#orderDetailsModal{{ order.order_id }}">View</button>
+                        <a href="{{ url_for('duplicate_order', order_id=order.order_id) }}" class="btn btn-sm btn-outline-secondary">Duplicate</a>
+                        
+                        <!-- Order Details Modal -->
+                        <div class="modal fade" id="orderDetailsModal{{ order.order_id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Order Details - {{ order.order_code }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <p><strong>Customer:</strong> {{ order.customer_name }}</p>
+                                        <p><strong>Status:</strong> {{ order.status.title() }}</p>
+                                        <p><strong>Created:</strong> {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                        <p><strong>File:</strong> {{ order.file_path or 'No file uploaded' }}</p>
+                                        <p><strong>Copies (BW):</strong> {{ order.num_copies_bw }}</p>
+                                        <p><strong>Copies (Color):</strong> {{ order.num_copies_color }}</p>
+                                        <p><strong>Double Sided:</strong> {{ 'Yes' if order.is_double_sided else 'No' }}</p>
+                                        <p><strong>Orientation:</strong> {{ order.orientation.title() }}</p>
+                                        <p><strong>Size:</strong> {{ order.sheet_size }}</p>
+                                        <p><strong>Comments:</strong> {{ order.comments or 'None' }}</p>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                        <a href="{{ url_for('duplicate_order', order_id=order.order_id) }}" class="btn btn-primary">Duplicate Order</a>
+                                        {% if order.status in ['confirmed', 'in_progress'] %}
+                                            <form method="POST" action="{{ url_for('update_order_status', order_id=order.order_id) }}" class="d-inline">
+                                                <select name="status" class="form-select d-inline w-auto me-2">
+                                                    <option value="confirmed" {% if order.status == 'confirmed' %}selected{% endif %}>Confirmed</option>
+                                                    <option value="in_progress" {% if order.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                                                    <option value="completed" {% if order.status == 'completed' %}selected{% endif %}>Completed</option>
+                                                </select>
+                                                <button type="submit" class="btn btn-sm btn-success">Update</button>
+                                            </form>
+                                        {% endif %}
+                                        {% if order.status == 'confirmed' %}
+                                            <a href="{{ url_for('agent_cancel_order', order_id=order.order_id) }}" class="btn btn-sm btn-danger">Cancel</a>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

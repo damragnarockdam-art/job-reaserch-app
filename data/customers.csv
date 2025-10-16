@@ -1,0 +1,11 @@
+full_name,customer_code,phone,email,password,bw_quota_total,color_quota_total,bw_quota_used,color_quota_used
+Ahmed Mohamed,12345,+1234567890,ahmed@example.com,15dfg45,1000,200,150,25
+Fatima Ali,98765,+0987654321,fatima@example.com,5843zfe,1500,300,200,50
+Karim Hassan,23456,+1122334455,karim@example.com,aBcD123,800,150,400,75
+Sara Omar,87654,+6677889900,sara@example.com,ZyxW987,1200,250,600,100
+Omar Youssef,34567,+2233445566,omar@example.com,PqRs456,900,180,300,40
+Layla Ali,76543,+7788990011,layla@example.com,MnoP789,1100,220,550,110
+Youssef Hassan,45678,+3344556677,youssef@example.com,JkL9012,1300,280,650,140
+Mona Ahmed,65432,+8899001122,mona@example.com,FgH3456,1000,200,500,100
+Ali Karim,56789,+4455667788,ali@example.com,QwE7890,1400,300,700,150
+Nour Fatima,54321,+9900112233,nour@example.com,RtyU123,1600,350,800,175

@@ -98,6 +98,21 @@ def customer_dashboard():
     
     return render_template('customer/dashboard.html', customer=customer, pending_orders=pending_orders, all_orders=all_orders)
 
+@app.route('/agent/orders')
+def agent_orders():
+    if 'user_id' not in session or session['user_type'] != 'agent':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get all orders assigned to this agent
+    cursor.execute("SELECT o.*, c.full_name as customer_name FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE o.agent_id = %s ORDER BY o.created_at DESC", (session['user_id'],))
+    orders = cursor.fetchall()
+    
+    cursor.close()
+    
+    return render_template('agent/orders.html', orders=orders)
+
 @app.route('/customer/orders')
 def customer_orders():
     if 'user_id' not in session or session['user_type'] != 'customer':
@@ -105,13 +120,14 @@ def customer_orders():
     
     cursor = mysql.connection.cursor()
     
-    # Get all orders
+    # Get all orders for this customer
     cursor.execute("SELECT * FROM orders WHERE customer_id = %s ORDER BY created_at DESC", (session['user_id'],))
     orders = cursor.fetchall()
     
     cursor.close()
     
     return render_template('customer/orders.html', orders=orders)
+
 
 @app.route('/customer/place_order', methods=['GET', 'POST'])
 def place_order():
@@ -127,6 +143,7 @@ def place_order():
         orientation = request.form.get('orientation', 'portrait')
         sheet_size = request.form.get('sheet_size', 'A4')
         comments = request.form.get('comments', '')
+        
         
         # Check quotas
         cursor = mysql.connection.cursor()
@@ -177,6 +194,92 @@ def place_order():
     
     return render_template('customer/place_order.html')
 
+@app.route('/customer/request_quota_refill', methods=['POST'])
+def request_quota_refill():
+    if 'user_id' not in session or session['user_type'] != 'customer':
+        return redirect(url_for('login'))
+    
+    bw_amount = request.form.get('bw_amount', type=int, default=0)
+    color_amount = request.form.get('color_amount', type=int, default=0)
+    
+    # In a real app, this would send an email to admin
+    # For now, just show a flash message
+    flash('Quota refill request sent to administrator', 'success')
+    return redirect(url_for('customer_dashboard'))
+
+@app.route('/customer/rename_order/<int:order_id>', methods=['POST'])
+def rename_order(order_id):
+    if 'user_id' not in session or session['user_type'] != 'customer':
+        return redirect(url_for('login'))
+    
+    new_name = request.form.get('order_name')
+    
+    cursor = mysql.connection.cursor()
+    cursor.execute("UPDATE orders SET order_name = %s WHERE order_id = %s AND customer_id = %s", 
+                   (new_name, order_id, session['user_id']))
+    mysql.connection.commit()
+    cursor.close()
+    
+    flash('Order renamed successfully', 'success')
+    return redirect(url_for('customer_orders'))
+
+@app.route('/customer/duplicate_order/<int:order_id>')
+def duplicate_order(order_id):
+    if 'user_id' not in session or session['user_type'] != 'customer':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get the original order
+    cursor.execute("SELECT * FROM orders WHERE order_id = %s AND customer_id = %s", (order_id, session['user_id']))
+    original_order = cursor.fetchone()
+    
+    if original_order:
+        # Create a new order with same details but new order code
+        new_order_code = generate_order_code()
+        
+        cursor.execute('''
+            INSERT INTO orders (order_code, customer_id, file_path, num_copies_bw, num_copies_color, 
+                               is_double_sided, orientation, sheet_size, comments, status, order_name)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ''', (
+            new_order_code, session['user_id'], original_order['file_path'],
+            original_order['num_copies_bw'], original_order['num_copies_color'],
+            original_order['is_double_sided'], original_order['orientation'],
+            original_order['sheet_size'], original_order['comments'], 'pending',
+            f"Copy of {original_order['order_name'] or original_order['order_code']}"
+        ))
+        
+        mysql.connection.commit()
+        flash('Order duplicated successfully', 'success')
+    
+    cursor.close()
+    return redirect(url_for('customer_dashboard'))
+
+@app.route('/customer/cancel_order/<int:order_id>')
+def cancel_order(order_id):
+    if 'user_id' not in session or session['user_type'] != 'customer':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get order status
+    cursor.execute("SELECT status FROM orders WHERE order_id = %s AND customer_id = %s", (order_id, session['user_id']))
+    order = cursor.fetchone()
+    
+    if order:
+        if order['status'] == 'confirmed':
+            # Change to cancellation requested instead of canceling directly
+            cursor.execute("UPDATE orders SET status = 'cancellation_requested' WHERE order_id = %s", (order_id,))
+            flash('Cancellation request sent to agent', 'success')
+        elif order['status'] in ['pending']:
+            # Directly cancel pending orders
+            cursor.execute("UPDATE orders SET status = 'canceled' WHERE order_id = %s", (order_id,))
+            flash('Order canceled successfully', 'success')
+    
+    mysql.connection.commit()
+    cursor.close()
+    return redirect(url_for('customer_dashboard'))
 # Agent routes
 @app.route('/agent/dashboard')
 def agent_dashboard():
@@ -200,6 +303,223 @@ def agent_dashboard():
     cursor.close()
     
     return render_template('agent/dashboard.html', agent=agent, assigned_orders=assigned_orders, completed_orders=completed_orders)
+
+@app.route('/agent/update_order_status/<int:order_id>', methods=['POST'])
+def update_order_status(order_id):
+    if 'user_id' not in session or session['user_type'] != 'agent':
+        return redirect(url_for('login'))
+    
+    new_status = request.form.get('status')
+    
+    # Validate that the order belongs to this agent and status is valid
+    valid_statuses = ['confirmed', 'in_progress', 'completed']
+    if new_status not in valid_statuses:
+        flash('Invalid status', 'error')
+        return redirect(url_for('agent_dashboard'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Check if order belongs to this agent
+    cursor.execute("SELECT order_id FROM orders WHERE order_id = %s AND agent_id = %s", (order_id, session['user_id']))
+    order = cursor.fetchone()
+    
+    if order:
+        cursor.execute("UPDATE orders SET status = %s WHERE order_id = %s", (new_status, order_id))
+        mysql.connection.commit()
+        flash('Order status updated successfully', 'success')
+    else:
+        flash('Unauthorized access to this order', 'error')
+    
+    cursor.close()
+    return redirect(url_for('agent_dashboard'))
+
+@app.route('/agent/cancel_order/<int:order_id>')
+def agent_cancel_order(order_id):
+    if 'user_id' not in session or session['user_type'] != 'agent':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Check if order belongs to this agent and is confirmed
+    cursor.execute("SELECT status FROM orders WHERE order_id = %s AND agent_id = %s", (order_id, session['user_id']))
+    order = cursor.fetchone()
+    
+    if order and order['status'] == 'confirmed':
+        cursor.execute("UPDATE orders SET status = 'canceled' WHERE order_id = %s", (order_id,))
+        mysql.connection.commit()
+        flash('Order canceled successfully', 'success')
+    else:
+        flash('Cannot cancel this order', 'error')
+    
+    cursor.close()
+    return redirect(url_for('agent_dashboard'))
+
+# Admin routes
+@app.route('/admin/dashboard')
+def admin_dashboard():
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get metrics
+    cursor.execute("SELECT COUNT(*) as total_orders FROM orders WHERE MONTH(created_at) = MONTH(CURDATE()) AND YEAR(created_at) = YEAR(CURDATE())")
+    total_orders = cursor.fetchone()['total_orders']
+    
+    cursor.execute("SELECT COUNT(*) as canceled_orders FROM orders WHERE status = 'canceled' AND MONTH(created_at) = MONTH(CURDATE()) AND YEAR(created_at) = YEAR(CURDATE())")
+    canceled_orders = cursor.fetchone()['canceled_orders']
+    
+    cursor.execute("SELECT COUNT(*) as completed_orders FROM orders WHERE status = 'completed' AND MONTH(created_at) = MONTH(CURDATE()) AND YEAR(created_at) = YEAR(CURDATE())")
+    completed_orders = cursor.fetchone()['completed_orders']
+    
+    # Get new orders
+    cursor.execute("SELECT o.*, c.full_name as customer_name FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE o.status = 'pending' ORDER BY o.created_at ASC")
+    new_orders = cursor.fetchall()
+    
+    # Get available agents
+    cursor.execute("SELECT * FROM agents")
+    agents = cursor.fetchall()
+    
+    # Get all customers for quota management
+    cursor.execute("SELECT * FROM customers")
+    customers = cursor.fetchall()
+
+    cursor.close()
+    
+    return render_template('admin/dashboard.html', total_orders=total_orders, 
+                          canceled_orders=canceled_orders, completed_orders=completed_orders,
+                          new_orders=new_orders, agents=agents)
+@app.route('/admin/orders')
+def admin_orders():
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get all orders
+    cursor.execute("SELECT o.*, c.full_name as customer_name, a.full_name as agent_name FROM orders o LEFT JOIN customers c ON o.customer_id = c.customer_id LEFT JOIN agents a ON o.agent_id = a.agent_id ORDER BY o.created_at DESC")
+    orders = cursor.fetchall()
+    
+    cursor.close()
+    
+    return render_template('admin/orders.html', orders=orders)
+
+@app.route('/admin/agents')
+def admin_agents():
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get all agents
+    cursor.execute("SELECT * FROM agents ORDER BY created_at DESC")
+    agents = cursor.fetchall()
+    
+    # For each agent, get their orders
+    for agent in agents:
+        cursor.execute("SELECT * FROM orders WHERE agent_id = %s ORDER BY created_at DESC", (agent['agent_id'],))
+        agent['orders'] = cursor.fetchall()
+    
+    cursor.close()
+    
+    return render_template('admin/agents.html', agents=agents)
+
+@app.route('/admin/customers')
+def admin_customers():
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get all customers
+    cursor.execute("SELECT * FROM customers ORDER BY created_at DESC")
+    customers = cursor.fetchall()
+    
+    # Get all orders to display in customer modals
+    cursor.execute("SELECT * FROM orders ORDER BY created_at DESC")
+    orders = cursor.fetchall()
+    
+    cursor.close()
+    
+    return render_template('admin/customers.html', customers=customers, orders=orders)
+
+@app.route('/admin/import_customers', methods=['POST'])
+def import_customers():
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    # This would handle CSV import for customers
+    # For now, we'll just redirect
+    flash('CSV import functionality would be implemented here', 'info')
+    return redirect(url_for('admin_customers'))
+
+@app.route('/admin/import_agents', methods=['POST'])
+def import_agents():
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    # This would handle CSV import for agents
+    # For now, we'll just redirect
+    flash('CSV import functionality would be implemented here', 'info')
+    return redirect(url_for('admin_agents'))
+
+@app.route('/admin/import_orders', methods=['POST'])
+def import_orders():
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    # This would handle CSV import for orders
+    # For now, we'll just redirect
+    flash('CSV import functionality would be implemented here', 'info')
+    return redirect(url_for('admin_orders'))
+
+@app.route('/admin/assign_order/<int:order_id>', methods=['POST'])
+def assign_order(order_id):
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    agent_id = request.form.get('agent_id')
+    
+    cursor = mysql.connection.cursor()
+    cursor.execute("UPDATE orders SET agent_id = %s, status = 'confirmed' WHERE order_id = %s", (agent_id, order_id))
+    mysql.connection.commit()
+    cursor.close()
+    
+    flash('Order assigned successfully', 'success')
+    return redirect(url_for('admin_dashboard'))
+
+@app.route('/admin/reset_quota/<int:customer_id>', methods=['POST'])
+def reset_quota(customer_id):
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    cursor.execute("SELECT bw_quota_total, color_quota_total FROM customers WHERE customer_id = %s", (customer_id,))
+    customer = cursor.fetchone()
+    
+    cursor.execute("UPDATE customers SET bw_quota_used = 0, color_quota_used = 0 WHERE customer_id = %s", (customer_id,))
+    mysql.connection.commit()
+    cursor.close()
+    
+    flash('Quota reset successfully', 'success')
+    return redirect(url_for('admin_customers'))
+
+@app.route('/admin/modify_quota/<int:customer_id>', methods=['POST'])
+def modify_quota(customer_id):
+    if 'user_id' not in session or session['user_type'] != 'admin':
+        return redirect(url_for('login'))
+    
+    bw_total = request.form.get('bw_quota_total', type=int, default=1000)
+    color_total = request.form.get('color_quota_total', type=int, default=100)
+    
+    cursor = mysql.connection.cursor()
+    cursor.execute("UPDATE customers SET bw_quota_total = %s, color_quota_total = %s WHERE customer_id = %s", 
+                   (bw_total, color_total, customer_id))
+    mysql.connection.commit()
+    cursor.close()
+    
+    flash('Quota modified successfully', 'success')
+    return redirect(url_for('admin_customers'))
 
 # Admin routes
 @app.route('/admin/dashboard')
@@ -232,50 +552,6 @@ def admin_dashboard():
     return render_template('admin/dashboard.html', total_orders=total_orders, 
                           canceled_orders=canceled_orders, completed_orders=completed_orders,
                           new_orders=new_orders, agents=agents)
-@app.route('/admin/orders')
-def admin_orders():
-    if 'user_id' not in session or session['user_type'] != 'admin':
-        return redirect(url_for('login'))
-    
-    cursor = mysql.connection.cursor()
-    
-    # Get all orders
-    cursor.execute("SELECT o.*, c.full_name as customer_name, a.full_name as agent_name FROM orders o LEFT JOIN customers c ON o.customer_id = c.customer_id LEFT JOIN agents a ON o.agent_id = a.agent_id ORDER BY o.created_at DESC")
-    orders = cursor.fetchall()
-    
-    cursor.close()
-    
-    return render_template('admin/orders.html', orders=orders)
-
-@app.route('/admin/agents')
-def admin_agents():
-    if 'user_id' not in session or session['user_type'] != 'admin':
-        return redirect(url_for('login'))
-    
-    cursor = mysql.connection.cursor()
-    
-    # Get all agents
-    cursor.execute("SELECT * FROM agents ORDER BY created_at DESC")
-    agents = cursor.fetchall()
-    
-    cursor.close()
-    
-    return render_template('admin/agents.html', agents=agents)
-
-@app.route('/admin/customers')
-def admin_customers():
-    if 'user_id' not in session or session['user_type'] != 'admin':
-        return redirect(url_for('login'))
-    
-    cursor = mysql.connection.cursor()
-    
-    # Get all customers
-    cursor.execute("SELECT * FROM customers ORDER BY created_at DESC")
-    customers = cursor.fetchall()
-    
-    cursor.close()
-    
-    return render_template('admin/customers.html', customers=customers)
 
 if __name__ == '__main__':
     app.run(debug=True)
