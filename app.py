@@ -4,9 +4,24 @@ from database import init_db, create_tables
 from utils.auth import hash_password, verify_password, generate_random_code, generate_order_code, generate_customer_code, generate_agent_code
 import os
 import uuid
+import csv  # Add this line
+from werkzeug.utils import secure_filename  # Add this line
+
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in {'csv'}
 
 app = Flask(__name__)
 app.config.from_object(Config)
+
+def log_action(user_id, user_type, action, target_entity=None, target_id=None, details=None):
+    """Log user actions for traceability"""
+    cursor = mysql.connection.cursor()
+    cursor.execute('''
+        INSERT INTO logs (user_id, user_type, action, target_entity, target_id, details)
+        VALUES (%s, %s, %s, %s, %s, %s)
+    ''', (user_id, user_type, action, target_entity, target_id, details))
+    mysql.connection.commit()
+    cursor.close()
 
 # Initialize database
 mysql = init_db(app)
@@ -42,6 +57,7 @@ def login():
             session['user_id'] = customer['customer_id']
             session['user_type'] = 'customer'
             session['full_name'] = customer['full_name']
+            log_action(customer['customer_id'], 'customer', 'login', 'customer', customer['customer_id'])
             cursor.close()
             return redirect(url_for('customer_dashboard'))
         
@@ -53,6 +69,7 @@ def login():
             session['user_id'] = agent['agent_id']
             session['user_type'] = 'agent'
             session['full_name'] = agent['full_name']
+            log_action(agent['agent_id'], 'agent', 'login', 'agent', agent['agent_id'])
             cursor.close()
             return redirect(url_for('agent_dashboard'))
         
@@ -61,16 +78,32 @@ def login():
             session['user_id'] = 1
             session['user_type'] = 'admin'
             session['full_name'] = 'Admin'
+            log_action(1, 'admin', 'login', 'admin', 1)
             cursor.close()
             return redirect(url_for('admin_dashboard'))
         
         cursor.close()
         flash('Invalid email or password', 'error')
+        log_action(None, 'unknown', 'failed_login', 'user', None, f"Failed login attempt for email: {email}")
     
     return render_template('auth/login.html')
 
+@app.route('/forgot_password', methods=['GET', 'POST'])
+def forgot_password():
+    if request.method == 'POST':
+        email = request.form['email']
+        
+        # In a real app, you would send an email with a reset link
+        # For now, just show a message
+        flash('Password reset instructions sent to your email', 'success')
+        return redirect(url_for('login'))
+    
+    return render_template('auth/forgot_password.html')
+
 @app.route('/logout')
 def logout():
+    if 'user_id' in session:
+        log_action(session['user_id'], session['user_type'], 'logout', session['user_type'], session['user_id'])
     session.clear()
     return redirect(url_for('login'))
 
@@ -98,21 +131,6 @@ def customer_dashboard():
     
     return render_template('customer/dashboard.html', customer=customer, pending_orders=pending_orders, all_orders=all_orders)
 
-@app.route('/agent/orders')
-def agent_orders():
-    if 'user_id' not in session or session['user_type'] != 'agent':
-        return redirect(url_for('login'))
-    
-    cursor = mysql.connection.cursor()
-    
-    # Get all orders assigned to this agent
-    cursor.execute("SELECT o.*, c.full_name as customer_name FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE o.agent_id = %s ORDER BY o.created_at DESC", (session['user_id'],))
-    orders = cursor.fetchall()
-    
-    cursor.close()
-    
-    return render_template('agent/orders.html', orders=orders)
-
 @app.route('/customer/orders')
 def customer_orders():
     if 'user_id' not in session or session['user_type'] != 'customer':
@@ -128,7 +146,6 @@ def customer_orders():
     
     return render_template('customer/orders.html', orders=orders)
 
-
 @app.route('/customer/place_order', methods=['GET', 'POST'])
 def place_order():
     if 'user_id' not in session or session['user_type'] != 'customer':
@@ -143,7 +160,6 @@ def place_order():
         orientation = request.form.get('orientation', 'portrait')
         sheet_size = request.form.get('sheet_size', 'A4')
         comments = request.form.get('comments', '')
-        
         
         # Check quotas
         cursor = mysql.connection.cursor()
@@ -162,6 +178,7 @@ def place_order():
         if (customer['bw_quota_used'] + required_bw > customer['bw_quota_total'] or 
             customer['color_quota_used'] + required_color > customer['color_quota_total']):
             flash('Not enough quota to place this order', 'error')
+            log_action(session['user_id'], 'customer', 'order_placement_failed', 'order', None, f"Insufficient quota: needed {required_bw} BW and {required_color} Color")
             return redirect(url_for('place_order'))
         
         # Save file if uploaded
@@ -169,6 +186,7 @@ def place_order():
         if file and file.filename != '':
             filename = f"{uuid.uuid4()}_{file.filename}"
             file_path = f"static/uploads/orders/{filename}"
+            os.makedirs(os.path.dirname(file_path), exist_ok=True)  # Create directory if it doesn't exist
             file.save(file_path)
         
         # Generate order code
@@ -186,10 +204,12 @@ def place_order():
             side_type == 'double', orientation, sheet_size, comments, 'pending'
         ))
         
+        order_id = cursor.lastrowid
         mysql.connection.commit()
         cursor.close()
         
         flash('Order placed successfully', 'success')
+        log_action(session['user_id'], 'customer', 'order_placed', 'order', order_id, f"Order {order_code} placed by customer")
         return redirect(url_for('customer_dashboard'))
     
     return render_template('customer/place_order.html')
@@ -280,6 +300,7 @@ def cancel_order(order_id):
     mysql.connection.commit()
     cursor.close()
     return redirect(url_for('customer_dashboard'))
+
 # Agent routes
 @app.route('/agent/dashboard')
 def agent_dashboard():
@@ -303,6 +324,97 @@ def agent_dashboard():
     cursor.close()
     
     return render_template('agent/dashboard.html', agent=agent, assigned_orders=assigned_orders, completed_orders=completed_orders)
+
+@app.route('/agent/orders')
+def agent_orders():
+    if 'user_id' not in session or session['user_type'] != 'agent':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    # Get all orders assigned to this agent
+    cursor.execute("SELECT o.*, c.full_name as customer_name FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE o.agent_id = %s ORDER BY o.created_at DESC", (session['user_id'],))
+    orders = cursor.fetchall()
+    
+    cursor.close()
+    
+    return render_template('agent/orders.html', orders=orders)
+
+@app.route('/agent/place_order_for_customer', methods=['GET', 'POST'])
+def agent_place_order_for_customer():
+    if 'user_id' not in session or session['user_type'] != 'agent':
+        return redirect(url_for('login'))
+    
+    cursor = mysql.connection.cursor()
+    
+    if request.method == 'POST':
+        # Get form data
+        customer_id = request.form['customer_id']
+        file = request.files.get('file')
+        num_copies = int(request.form['num_copies'])
+        print_type = request.form['print_type']
+        side_type = request.form.get('side_type', 'single')
+        orientation = request.form.get('orientation', 'portrait')
+        sheet_size = request.form.get('sheet_size', 'A4')
+        comments = request.form.get('comments', '')
+        
+        # Check quotas for the selected customer
+        cursor.execute("SELECT bw_quota_total, color_quota_total, bw_quota_used, color_quota_used FROM customers WHERE customer_id = %s", (customer_id,))
+        customer = cursor.fetchone()
+        
+        if not customer:
+            flash('Customer not found', 'error')
+            return redirect(url_for('agent_place_order_for_customer'))
+        
+        # Calculate required quota
+        if print_type == 'color':
+            required_color = num_copies
+            required_bw = 0
+        else:
+            required_color = 0
+            required_bw = num_copies
+        
+        # Check if quota is sufficient
+        if (customer['bw_quota_used'] + required_bw > customer['bw_quota_total'] or 
+            customer['color_quota_used'] + required_color > customer['color_quota_total']):
+            flash('Not enough quota for selected customer', 'error')
+            return redirect(url_for('agent_place_order_for_customer'))
+        
+        # Save file if uploaded
+        file_path = None
+        if file and file.filename != '':
+            filename = f"{uuid.uuid4()}_{file.filename}"
+            file_path = f"static/uploads/orders/{filename}"
+            os.makedirs(os.path.dirname(file_path), exist_ok=True)  # Create directory if it doesn't exist
+            file.save(file_path)
+        
+        # Generate order code
+        order_code = generate_order_code()
+        
+        # Insert order for the selected customer
+        cursor.execute('''
+            INSERT INTO orders (order_code, customer_id, file_path, num_copies_bw, num_copies_color, 
+                               is_double_sided, orientation, sheet_size, comments, status, agent_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ''', (
+            order_code, customer_id, file_path, 
+            required_bw if print_type == 'black' else 0,
+            required_color if print_type == 'color' else 0,
+            side_type == 'double', orientation, sheet_size, comments, 'pending', session['user_id']
+        ))
+        
+        mysql.connection.commit()
+        cursor.close()
+        
+        flash('Order placed successfully for customer', 'success')
+        return redirect(url_for('agent_dashboard'))
+    
+    # Get all customers for the dropdown
+    cursor.execute("SELECT customer_id, full_name, email FROM customers ORDER BY full_name")
+    customers = cursor.fetchall()
+    cursor.close()
+    
+    return render_template('agent/place_order_for_customer.html', customers=customers)
 
 @app.route('/agent/update_order_status/<int:order_id>', methods=['POST'])
 def update_order_status(order_id):
@@ -388,7 +500,8 @@ def admin_dashboard():
     
     return render_template('admin/dashboard.html', total_orders=total_orders, 
                           canceled_orders=canceled_orders, completed_orders=completed_orders,
-                          new_orders=new_orders, agents=agents)
+                          new_orders=new_orders, agents=agents, customers=customers)
+
 @app.route('/admin/orders')
 def admin_orders():
     if 'user_id' not in session or session['user_type'] != 'admin':
@@ -448,9 +561,51 @@ def import_customers():
     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
-    # This would handle CSV import for customers
-    # For now, we'll just redirect
-    flash('CSV import functionality would be implemented here', 'info')
+    if 'file' not in request.files:
+        flash('No file selected', 'error')
+        return redirect(url_for('admin_customers'))
+    
+    file = request.files['file']
+    
+    if file.filename == '':
+        flash('No file selected', 'error')
+        return redirect(url_for('admin_customers'))
+    
+    if file and allowed_file(file.filename):
+        filename = secure_filename(file.filename)
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], 'temp', filename)
+        
+        # Create temp directory if it doesn't exist
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
+        file.save(filepath)
+        
+        # Read and process CSV
+        with open(filepath, 'r', encoding='utf-8') as csvfile:
+            reader = csv.DictReader(csvfile)
+            cursor = mysql.connection.cursor()
+            
+            for row in reader:
+                cursor.execute('''
+                    INSERT INTO customers (full_name, customer_code, phone, email, password, bw_quota_total, color_quota_total, bw_quota_used, color_quota_used)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ''', (
+                    row['full_name'],
+                    row['customer_code'],
+                    row['phone'],
+                    row['email'],
+                    hash_password(row['password']),  # Hash the password
+                    int(row['bw_quota_total']),
+                    int(row['color_quota_total']),
+                    int(row.get('bw_quota_used', 0)),
+                    int(row.get('color_quota_used', 0))
+                ))
+            
+            mysql.connection.commit()
+            cursor.close()
+        
+        os.remove(filepath)  # Clean up temp file
+        flash('Customers imported successfully', 'success')
+    
     return redirect(url_for('admin_customers'))
 
 @app.route('/admin/import_agents', methods=['POST'])
@@ -458,9 +613,47 @@ def import_agents():
     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
-    # This would handle CSV import for agents
-    # For now, we'll just redirect
-    flash('CSV import functionality would be implemented here', 'info')
+    if 'file' not in request.files:
+        flash('No file selected', 'error')
+        return redirect(url_for('admin_agents'))
+    
+    file = request.files['file']
+    
+    if file.filename == '':
+        flash('No file selected', 'error')
+        return redirect(url_for('admin_agents'))
+    
+    if file and allowed_file(file.filename):
+        filename = secure_filename(file.filename)
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], 'temp', filename)
+        
+        # Create temp directory if it doesn't exist
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
+        file.save(filepath)
+        
+        # Read and process CSV
+        with open(filepath, 'r', encoding='utf-8') as csvfile:
+            reader = csv.DictReader(csvfile)
+            cursor = mysql.connection.cursor()
+            
+            for row in reader:
+                cursor.execute('''
+                    INSERT INTO agents (full_name, agent_code, phone, email, password)
+                    VALUES (%s, %s, %s, %s, %s)
+                ''', (
+                    row['full_name'],
+                    row['agent_code'],
+                    row['phone'],
+                    row['email'],
+                    hash_password(row['password'])  # Hash the password
+                ))
+            
+            mysql.connection.commit()
+            cursor.close()
+        
+        os.remove(filepath)  # Clean up temp file
+        flash('Agents imported successfully', 'success')
+    
     return redirect(url_for('admin_agents'))
 
 @app.route('/admin/import_orders', methods=['POST'])
@@ -468,9 +661,64 @@ def import_orders():
     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
-    # This would handle CSV import for orders
-    # For now, we'll just redirect
-    flash('CSV import functionality would be implemented here', 'info')
+    if 'file' not in request.files:
+        flash('No file selected', 'error')
+        return redirect(url_for('admin_orders'))
+    
+    file = request.files['file']
+    
+    if file.filename == '':
+        flash('No file selected', 'error')
+        return redirect(url_for('admin_orders'))
+    
+    if file and allowed_file(file.filename):
+        filename = secure_filename(file.filename)
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], 'temp', filename)
+        
+        # Create temp directory if it doesn't exist
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
+        file.save(filepath)
+        
+        # Read and process CSV
+        with open(filepath, 'r', encoding='utf-8') as csvfile:
+            reader = csv.DictReader(csvfile)
+            cursor = mysql.connection.cursor()
+            
+            for row in reader:
+                # Get agent_id and customer_id from codes
+                cursor.execute("SELECT agent_id FROM agents WHERE agent_code = %s", (row['agent_code'],))
+                agent_result = cursor.fetchone()
+                agent_id = agent_result['agent_id'] if agent_result else None
+                
+                cursor.execute("SELECT customer_id FROM customers WHERE customer_code = %s", (row['customer_code'],))
+                customer_result = cursor.fetchone()
+                customer_id = customer_result['customer_id'] if customer_result else None
+                
+                if agent_id and customer_id:
+                    order_details = row['order_details']
+                    cursor.execute('''
+                        INSERT INTO orders (order_code, customer_id, agent_id, num_copies_bw, num_copies_color, 
+                                           is_double_sided, orientation, sheet_size, comments, status)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ''', (
+                        row['order_code'],
+                        customer_id,
+                        agent_id,
+                        0,  # Default num_copies_bw
+                        0,  # Default num_copies_color
+                        False,  # Default is_double_sided
+                        'portrait',  # Default orientation
+                        'A4',  # Default sheet_size
+                        'Imported order',  # Default comments
+                        'pending'  # Default status
+                    ))
+            
+            mysql.connection.commit()
+            cursor.close()
+        
+        os.remove(filepath)  # Clean up temp file
+        flash('Orders imported successfully', 'success')
+    
     return redirect(url_for('admin_orders'))
 
 @app.route('/admin/assign_order/<int:order_id>', methods=['POST'])
@@ -520,38 +768,6 @@ def modify_quota(customer_id):
     
     flash('Quota modified successfully', 'success')
     return redirect(url_for('admin_customers'))
-
-# Admin routes
-@app.route('/admin/dashboard')
-def admin_dashboard():
-    if 'user_id' not in session or session['user_type'] != 'admin':
-        return redirect(url_for('login'))
-    
-    cursor = mysql.connection.cursor()
-    
-    # Get metrics
-    cursor.execute("SELECT COUNT(*) as total_orders FROM orders WHERE MONTH(created_at) = MONTH(CURDATE()) AND YEAR(created_at) = YEAR(CURDATE())")
-    total_orders = cursor.fetchone()['total_orders']
-    
-    cursor.execute("SELECT COUNT(*) as canceled_orders FROM orders WHERE status = 'canceled' AND MONTH(created_at) = MONTH(CURDATE()) AND YEAR(created_at) = YEAR(CURDATE())")
-    canceled_orders = cursor.fetchone()['canceled_orders']
-    
-    cursor.execute("SELECT COUNT(*) as completed_orders FROM orders WHERE status = 'completed' AND MONTH(created_at) = MONTH(CURDATE()) AND YEAR(created_at) = YEAR(CURDATE())")
-    completed_orders = cursor.fetchone()['completed_orders']
-    
-    # Get new orders
-    cursor.execute("SELECT o.*, c.full_name as customer_name FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE o.status = 'pending' ORDER BY o.created_at ASC")
-    new_orders = cursor.fetchall()
-    
-    # Get available agents
-    cursor.execute("SELECT * FROM agents")
-    agents = cursor.fetchall()
-    
-    cursor.close()
-    
-    return render_template('admin/dashboard.html', total_orders=total_orders, 
-                          canceled_orders=canceled_orders, completed_orders=completed_orders,
-                          new_orders=new_orders, agents=agents)
 
 if __name__ == '__main__':
     app.run(debug=True)

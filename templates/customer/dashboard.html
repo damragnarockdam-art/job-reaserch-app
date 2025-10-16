@@ -1,24 +1,24 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h2>Agent Dashboard</h2>
-
 <div class="row">
     <div class="col-md-8">
-        <!-- Assigned Orders -->
+        <h2>Customer Dashboard</h2>
+        
+        <!-- Pending Orders -->
         <div class="card mb-4">
             <div class="card-header">
-                <h5>Assigned Orders</h5>
+                <h5>Pending Orders</h5>
             </div>
             <div class="card-body">
-                {% if assigned_orders %}
-                    {% for order in assigned_orders %}
+                {% if pending_orders %}
+                    {% for order in pending_orders %}
                     <div class="border p-3 mb-2">
                         <div class="row">
                             <div class="col-md-8">
-                                <strong>Order: {{ order.order_code }}</strong><br>
-                                Customer: {{ order.customer_name }}<br>
-                                Status: <span class="badge bg-{{ 'warning' if order.status == 'confirmed' else 'info' }}">{{ order.status.title() }}</span><br>
+                                <strong>Order Code: {{ order.order_code }}</strong><br>
+                                {% if order.order_name %}Name: {{ order.order_name }}<br>{% endif %}
+                                Status: <span class="badge bg-{{ 'primary' if order.status == 'pending' else 'warning' if order.status == 'confirmed' else 'info' if order.status == 'in_progress' else 'secondary' }}">{{ order.status.title() }}</span><br>
                                 Created: {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}
                             </div>
                             <div class="col-md-4 text-end">
@@ -35,7 +35,6 @@
                                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                                     </div>
                                     <div class="modal-body">
-                                        <p><strong>Customer:</strong> {{ order.customer_name }}</p>
                                         <p><strong>Status:</strong> {{ order.status.title() }}</p>
                                         <p><strong>Created:</strong> {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
                                         <p><strong>File:</strong> {{ order.file_path or 'No file uploaded' }}</p>
@@ -49,8 +48,10 @@
                                     <div class="modal-footer">
                                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                                         <a href="{{ url_for('duplicate_order', order_id=order.order_id) }}" class="btn btn-primary">Duplicate Order</a>
-                                        {% if order.status == 'confirmed' %}
-                                            <a href="{{ url_for('agent_cancel_order', order_id=order.order_id) }}" class="btn btn-danger">Cancel Order</a>
+                                        {% if order.status == 'pending' %}
+                                            <a href="{{ url_for('cancel_order', order_id=order.order_id) }}" class="btn btn-danger">Cancel</a>
+                                        {% elif order.status == 'confirmed' %}
+                                            <a href="{{ url_for('cancel_order', order_id=order.order_id) }}" class="btn btn-warning">Request Cancellation</a>
                                         {% endif %}
                                     </div>
                                 </div>
@@ -59,34 +60,34 @@
                     </div>
                     {% endfor %}
                 {% else %}
-                    <p>No assigned orders</p>
+                    <p>No pending orders</p>
                 {% endif %}
             </div>
         </div>
         
-        <!-- Completed Orders -->
+        <!-- All Orders -->
         <div class="card">
             <div class="card-header">
-                <h5>Completed Orders</h5>
+                <h5>All Orders</h5>
             </div>
             <div class="card-body">
-                {% if completed_orders %}
-                    {% for order in completed_orders %}
+                {% if all_orders %}
+                    {% for order in all_orders %}
                     <div class="border p-3 mb-2">
                         <div class="row">
                             <div class="col-md-8">
-                                <strong>Order: {{ order.order_code }}</strong><br>
-                                Customer: {{ order.customer_name }}<br>
-                                Status: <span class="badge bg-success">{{ order.status.title() }}</span><br>
+                                <strong>Order Code: {{ order.order_code }}</strong><br>
+                                {% if order.order_name %}Name: {{ order.order_name }}<br>{% endif %}
+                                Status: <span class="badge bg-{{ 'primary' if order.status == 'pending' else 'warning' if order.status == 'confirmed' else 'success' if order.status == 'completed' else 'danger' if order.status == 'canceled' else 'secondary' }}">{{ order.status.title() }}</span><br>
                                 Created: {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}
                             </div>
                             <div class="col-md-4 text-end">
-                                <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#completedOrderDetailsModal{{ order.order_id }}">View Details</button>
+                                <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#orderDetailsModalAll{{ order.order_id }}">View Details</button>
                             </div>
                         </div>
                         
-                        <!-- Completed Order Details Modal -->
-                        <div class="modal fade" id="completedOrderDetailsModal{{ order.order_id }}" tabindex="-1">
+                        <!-- Order Details Modal -->
+                        <div class="modal fade" id="orderDetailsModalAll{{ order.order_id }}" tabindex="-1">
                             <div class="modal-dialog">
                                 <div class="modal-content">
                                     <div class="modal-header">
@@ -94,7 +95,6 @@
                                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                                     </div>
                                     <div class="modal-body">
-                                        <p><strong>Customer:</strong> {{ order.customer_name }}</p>
                                         <p><strong>Status:</strong> {{ order.status.title() }}</p>
                                         <p><strong>Created:</strong> {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
                                         <p><strong>File:</strong> {{ order.file_path or 'No file uploaded' }}</p>
@@ -108,6 +108,11 @@
                                     <div class="modal-footer">
                                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                                         <a href="{{ url_for('duplicate_order', order_id=order.order_id) }}" class="btn btn-primary">Duplicate Order</a>
+                                        {% if order.status == 'pending' %}
+                                            <a href="{{ url_for('cancel_order', order_id=order.order_id) }}" class="btn btn-danger">Cancel</a>
+                                        {% elif order.status == 'confirmed' %}
+                                            <a href="{{ url_for('cancel_order', order_id=order.order_id) }}" class="btn btn-warning">Request Cancellation</a>
+                                        {% endif %}
                                     </div>
                                 </div>
                             </div>
@@ -115,7 +120,7 @@
                     </div>
                     {% endfor %}
                 {% else %}
-                    <p>No completed orders</p>
+                    <p>No orders found</p>
                 {% endif %}
             </div>
         </div>
@@ -124,19 +129,80 @@
     <div class="col-md-4">
         <div class="card">
             <div class="card-body text-center">
-                <h5>Assigned Orders Count</h5>
-                <h2>{{ assigned_orders|length }}</h2>
-                <p class="text-muted">Currently managing</p>
+                <h5>Quota Information</h5>
+                <div class="mb-3">
+                    <h6>Black & White</h6>
+                    <div class="progress mb-2">
+                        <div class="progress-bar" role="progressbar" 
+                             data-bw-used="{{ customer.bw_quota_used if customer else 0 }}" 
+                             data-bw-total="{{ customer.bw_quota_total if customer else 1 }}" 
+                             data-bw-percent="{{ (customer.bw_quota_used / customer.bw_quota_total * 100) if customer and customer.bw_quota_total > 0 else 0 }}">
+                            <span>{{ customer.bw_quota_used if customer else 0 }} / {{ customer.bw_quota_total if customer else 0 }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <h6>Color</h6>
+                    <div class="progress mb-2">
+                        <div class="progress-bar bg-success" role="progressbar" 
+                             data-color-used="{{ customer.color_quota_used if customer else 0 }}" 
+                             data-color-total="{{ customer.color_quota_total if customer else 1 }}" 
+                             data-color-percent="{{ (customer.color_quota_used / customer.color_quota_total * 100) if customer and customer.color_quota_total > 0 else 0 }}">
+                            <span>{{ customer.color_quota_used if customer else 0 }} / {{ customer.color_quota_total if customer else 0 }}</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Quota Refill Request Modal -->
+                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#quotaRefillModal">Request Quota Refill</button>
+                
+                <!-- Modal for quota refill request -->
+                <div class="modal fade" id="quotaRefillModal" tabindex="-1">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">Request Quota Refill</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <form method="POST" action="{{ url_for('request_quota_refill') }}">
+                                <div class="modal-body">
+                                    <div class="mb-3">
+                                        <label class="form-label">Additional BW Quota</label>
+                                        <input type="number" class="form-control" name="bw_amount" min="0" value="0">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">Additional Color Quota</label>
+                                        <input type="number" class="form-control" name="color_amount" min="0" value="0">
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                    <button type="submit" class="btn btn-primary">Request Refill</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
         
         <div class="card mt-4">
             <div class="card-body text-center">
-                <button class="btn btn-info btn-lg w-100">
-                    <i class="fas fa-plus me-2"></i>Place Order for Customer
-                </button>
+                <a href="{{ url_for('place_order') }}" class="btn btn-success btn-lg w-100">
+                    <i class="fas fa-plus me-2"></i>Place New Order
+                </a>
             </div>
         </div>
     </div>
 </div>
+
+<style>
+    .progress-bar {
+        width: {{ (customer.bw_quota_used / customer.bw_quota_total * 100) if customer and customer.bw_quota_total > 0 else 0 }}%;
+    }
+    
+    .progress-bar.bg-success {
+        width: {{ (customer.color_quota_used / customer.color_quota_total * 100) if customer and customer.color_quota_total > 0 else 0 }}%;
+    }
+</style>
 {% endblock %}
