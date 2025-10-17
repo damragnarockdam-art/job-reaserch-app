@@ -3,6 +3,33 @@
 {% block content %}
 <h2>Customer - Order History</h2>
 
+<!-- Search and Sort Controls -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3">
+            <div class="col-md-4">
+                <input type="text" class="form-control" name="search" placeholder="Search orders..." value="{{ search or '' }}">
+            </div>
+            <div class="col-md-3">
+                <select name="sort_by" class="form-select">
+                    <option value="created_at" {% if sort_by == 'created_at' %}selected{% endif %}>Date</option>
+                    <option value="num_copies_bw" {% if sort_by == 'num_copies_bw' %}selected{% endif %}>BW Copies</option>
+                    <option value="num_copies_color" {% if sort_by == 'num_copies_color' %}selected{% endif %}>Color Copies</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="sort_order" class="form-select">
+                    <option value="desc" {% if sort_order == 'desc' %}selected{% endif %}>Descending</option>
+                    <option value="asc" {% if sort_order == 'asc' %}selected{% endif %}>Ascending</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-primary">Search/Sort</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="card">
     <div class="card-body">
         <table class="table table-striped">
@@ -12,6 +39,8 @@
                     <th>Order Name</th>
                     <th>Status</th>
                     <th>Date</th>
+                    <th>BW Copies</th>
+                    <th>Color Copies</th>
                     <th>Actions</th>
                 </tr>
             </thead>
@@ -22,6 +51,8 @@
                     <td>{{ order.order_name or order.order_code }}</td>
                     <td><span class="badge bg-{{ 'primary' if order.status == 'pending' else 'warning' if order.status == 'confirmed' else 'info' if order.status == 'in_progress' else 'success' if order.status == 'completed' else 'danger' if order.status == 'canceled' else 'secondary' }}">{{ order.status.title() }}</span></td>
                     <td>{{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td>{{ order.num_copies_bw }}</td>
+                    <td>{{ order.num_copies_color }}</td>
                     <td>
                         <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#orderDetailsModal{{ order.order_id }}">View</button>
                         <a href="{{ url_for('duplicate_order', order_id=order.order_id) }}" class="btn btn-sm btn-outline-secondary">Duplicate</a>
@@ -67,6 +98,35 @@
                 {% endfor %}
             </tbody>
         </table>
+        
+        <!-- Pagination -->
+        {% if total_pages > 1 %}
+        <nav aria-label="Order pagination">
+            <ul class="pagination justify-content-center">
+                {% if page > 1 %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('customer_orders', page=page-1, search=search, sort_by=sort_by, sort_order=sort_order) }}">Previous</a>
+                    </li>
+                {% endif %}
+                
+                {% for p in range(max(1, page-2), min(total_pages+1, page+3)) %}
+                    <li class="page-item {% if p == page %}active{% endif %}">
+                        <a class="page-link" href="{{ url_for('customer_orders', page=p, search=search, sort_by=sort_by, sort_order=sort_order) }}">{{ p }}</a>
+                    </li>
+                {% endfor %}
+                
+                {% if page < total_pages %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('customer_orders', page=page+1, search=search, sort_by=sort_by, sort_order=sort_order) }}">Next</a>
+                    </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        
+        <div class="text-center mt-3">
+            Showing {{ (page-1)*10 + 1 }} to {{ min(page*10, total_orders) }} of {{ total_orders }} orders
+        </div>
     </div>
 </div>
 {% endblock %}

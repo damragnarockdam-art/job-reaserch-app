@@ -55,7 +55,13 @@
                                         <select name="agent_id" class="form-select mb-2" required>
                                             <option value="">Select Agent</option>
                                             {% for agent in agents %}
-                                            <option value="{{ agent.agent_id }}">{{ agent.full_name }}</option>
+                                            <option value="{{ agent.agent_id }}">
+                                                {{ agent.full_name }} 
+                                                ({{ agent.total_orders }} total, 
+                                                {{ agent.in_progress_orders }} in progress, 
+                                                {{ agent.confirmed_orders }} confirmed)
+                                                {% if agent.total_orders >= 50 %}⚠️{% endif %}
+                                            </option>
                                             {% endfor %}
                                         </select>
                                         <button type="submit" class="btn btn-sm btn-primary">Assign</button>

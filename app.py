@@ -6,12 +6,40 @@ import os
 import uuid
 import csv  # Add this line
 from werkzeug.utils import secure_filename  # Add this line
+from captcha.image import ImageCaptcha
+import random
+import io
+from flask import send_file
+import base64
+from flask_mail import Mail, Message
+
+
+def generate_captcha():
+    captcha_text = str(random.randint(1000, 9999))
+    return captcha_text
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in {'csv'}
 
 app = Flask(__name__)
 app.config.from_object(Config)
+mail = Mail(app)
+
+def send_email(to, subject, template):
+    """Send email notification"""
+    try:
+        msg = Message(
+            subject=subject,
+            recipients=[to],
+            html=template,
+            sender=app.config['MAIL_DEFAULT_SENDER']
+        )
+        mail.send(msg)
+        return True
+    except Exception as e:
+        print(f"Error sending email: {e}")
+        return False
+    
 
 def log_action(user_id, user_type, action, target_entity=None, target_id=None, details=None):
     """Log user actions for traceability"""
@@ -46,6 +74,13 @@ def login():
     if request.method == 'POST':
         email = request.form['email']
         password = request.form['password']
+        captcha_input = request.form.get('captcha')
+        captcha_session = session.get('captcha')
+        
+        # Verify captcha
+        if not captcha_input or captcha_input != captcha_session:
+            flash('Invalid captcha', 'error')
+            return render_template('auth/login.html')
         
         cursor = mysql.connection.cursor()
         
@@ -86,7 +121,26 @@ def login():
         flash('Invalid email or password', 'error')
         log_action(None, 'unknown', 'failed_login', 'user', None, f"Failed login attempt for email: {email}")
     
-    return render_template('auth/login.html')
+    # Generate new captcha for GET request
+    captcha_text = generate_captcha()
+    session['captcha'] = captcha_text
+    
+    return render_template('auth/login.html', captcha_text=captcha_text)
+
+@app.route('/captcha')
+def captcha():
+    captcha_text = generate_captcha()
+    session['captcha'] = captcha_text
+    
+    image = ImageCaptcha()
+    data = image.generate(captcha_text)
+    
+    # Convert to base64 for embedding in HTML
+    img_stream = io.BytesIO(data.getvalue())
+    img_stream.seek(0)
+    
+    # For the template, we'll pass the captcha text to be displayed
+    return redirect(url_for('login'))
 
 @app.route('/forgot_password', methods=['GET', 'POST'])
 def forgot_password():
@@ -113,38 +167,143 @@ def customer_dashboard():
     if 'user_id' not in session or session['user_type'] != 'customer':
         return redirect(url_for('login'))
     
+    # Get pagination, search, and sort parameters
+    page = request.args.get('page', 1, type=int)
+    search = request.args.get('search', '')
+    sort_by = request.args.get('sort_by', 'created_at')
+    sort_order = request.args.get('sort_order', 'desc')
+    
     cursor = mysql.connection.cursor()
     
     # Get customer info
     cursor.execute("SELECT * FROM customers WHERE customer_id = %s", (session['user_id'],))
     customer = cursor.fetchone()
     
+    # Build query for pending orders with search and sort
+    pending_query = "SELECT * FROM orders WHERE customer_id = %s AND status IN ('pending', 'confirmed', 'in_progress', 'cancellation_requested')"
+    pending_params = [session['user_id']]
+    
+    # Build query for all orders with search and sort
+    all_query = "SELECT * FROM orders WHERE customer_id = %s"
+    all_params = [session['user_id']]
+    
+    # Add search functionality
+    if search:
+        pending_query += " AND (order_code LIKE %s OR order_name LIKE %s)"
+        pending_params.extend([f'%{search}%', f'%{search}%'])
+        all_query += " AND (order_code LIKE %s OR order_name LIKE %s)"
+        all_params.extend([f'%{search}%', f'%{search}%'])
+    
+    # Add sorting
+    valid_sort_columns = ['created_at', 'num_copies_bw', 'num_copies_color']
+    if sort_by in valid_sort_columns:
+        pending_query += f" ORDER BY {sort_by} {'DESC' if sort_order == 'desc' else 'ASC'}"
+        all_query += f" ORDER BY {sort_by} {'DESC' if sort_order == 'desc' else 'ASC'}"
+    else:
+        pending_query += " ORDER BY created_at DESC"
+        all_query += " ORDER BY created_at DESC"
+    
+    # Limit for pagination (get 10 per page)
+    offset = (page - 1) * 10
+    all_query += " LIMIT %s OFFSET %s"
+    all_params.extend([10, offset])
+    
     # Get pending orders
-    cursor.execute("SELECT * FROM orders WHERE customer_id = %s AND status IN ('pending', 'confirmed', 'in_progress', 'cancellation_requested') ORDER BY created_at DESC LIMIT 5", (session['user_id'],))
+    cursor.execute(pending_query, pending_params)
     pending_orders = cursor.fetchall()
     
-    # Get all orders
-    cursor.execute("SELECT * FROM orders WHERE customer_id = %s ORDER BY created_at DESC LIMIT 10", (session['user_id'],))
+    # Get all orders for pagination
+    cursor.execute(all_query, all_params)
     all_orders = cursor.fetchall()
+    
+    # Get total count for pagination
+    count_query = "SELECT COUNT(*) as total FROM orders WHERE customer_id = %s"
+    count_params = [session['user_id']]
+    if search:
+        count_query += " AND (order_code LIKE %s OR order_name LIKE %s)"
+        count_params.extend([f'%{search}%', f'%{search}%'])
+    
+    cursor.execute(count_query, count_params)
+    total_orders = cursor.fetchone()['total']
     
     cursor.close()
     
-    return render_template('customer/dashboard.html', customer=customer, pending_orders=pending_orders, all_orders=all_orders)
+    # Calculate pagination
+    total_pages = (total_orders + 9) // 10  # Round up division
+    
+    return render_template('customer/dashboard.html', 
+                          customer=customer, 
+                          pending_orders=pending_orders, 
+                          all_orders=all_orders,
+                          page=page,
+                          total_pages=total_pages,
+                          search=search,
+                          sort_by=sort_by,
+                          sort_order=sort_order,
+                          total_orders=total_orders)
+
 
 @app.route('/customer/orders')
 def customer_orders():
     if 'user_id' not in session or session['user_type'] != 'customer':
         return redirect(url_for('login'))
     
+    # Get pagination, search, and sort parameters
+    page = request.args.get('page', 1, type=int)
+    search = request.args.get('search', '')
+    sort_by = request.args.get('sort_by', 'created_at')
+    sort_order = request.args.get('sort_order', 'desc')
+    
     cursor = mysql.connection.cursor()
     
-    # Get all orders for this customer
-    cursor.execute("SELECT * FROM orders WHERE customer_id = %s ORDER BY created_at DESC", (session['user_id'],))
+    # Build query with search and sort
+    query = "SELECT * FROM orders WHERE customer_id = %s"
+    params = [session['user_id']]
+    
+    # Add search functionality
+    if search:
+        query += " AND (order_code LIKE %s OR order_name LIKE %s)"
+        params.extend([f'%{search}%', f'%{search}%'])
+    
+    # Add sorting
+    valid_sort_columns = ['created_at', 'num_copies_bw', 'num_copies_color']
+    if sort_by in valid_sort_columns:
+        query += f" ORDER BY {sort_by} {'DESC' if sort_order == 'desc' else 'ASC'}"
+    else:
+        query += " ORDER BY created_at DESC"
+    
+    # Limit for pagination (get 10 per page)
+    offset = (page - 1) * 10
+    query += " LIMIT %s OFFSET %s"
+    params.extend([10, offset])
+    
+    # Get orders
+    cursor.execute(query, params)
     orders = cursor.fetchall()
+    
+    # Get total count for pagination
+    count_query = "SELECT COUNT(*) as total FROM orders WHERE customer_id = %s"
+    count_params = [session['user_id']]
+    if search:
+        count_query += " AND (order_code LIKE %s OR order_name LIKE %s)"
+        count_params.extend([f'%{search}%', f'%{search}%'])
+    
+    cursor.execute(count_query, count_params)
+    total_orders = cursor.fetchone()['total']
     
     cursor.close()
     
-    return render_template('customer/orders.html', orders=orders)
+    # Calculate pagination
+    total_pages = (total_orders + 9) // 10  # Round up division
+    
+    return render_template('customer/orders.html', 
+                          orders=orders,
+                          page=page,
+                          total_pages=total_pages,
+                          search=search,
+                          sort_by=sort_by,
+                          sort_order=sort_order,
+                          total_orders=total_orders)
 
 @app.route('/customer/place_order', methods=['GET', 'POST'])
 def place_order():
@@ -163,7 +322,7 @@ def place_order():
         
         # Check quotas
         cursor = mysql.connection.cursor()
-        cursor.execute("SELECT bw_quota_total, color_quota_total, bw_quota_used, color_quota_used FROM customers WHERE customer_id = %s", (session['user_id'],))
+        cursor.execute("SELECT bw_quota_total, color_quota_total, bw_quota_used, color_quota_used, full_name, email FROM customers WHERE customer_id = %s", (session['user_id'],))
         customer = cursor.fetchone()
         
         # Calculate required quota
@@ -206,6 +365,37 @@ def place_order():
         
         order_id = cursor.lastrowid
         mysql.connection.commit()
+        
+        # Update customer quota usage
+        cursor.execute('''
+            UPDATE customers 
+            SET bw_quota_used = bw_quota_used + %s, color_quota_used = color_quota_used + %s 
+            WHERE customer_id = %s
+        ''', (
+            required_bw if print_type == 'black' else 0,
+            required_color if print_type == 'color' else 0,
+            session['user_id']
+        ))
+        mysql.connection.commit()
+        
+        # Send notification to admin
+        admin_email_content = f"""
+        <h3>New Order Placed</h3>
+        <p><strong>Customer:</strong> {customer['full_name']}</p>
+        <p><strong>Email:</strong> {customer['email']}</p>
+        <p><strong>Order Code:</strong> {order_code}</p>
+        <p><strong>Number of Copies (BW):</strong> {required_bw if print_type == 'black' else 0}</p>
+        <p><strong>Number of Copies (Color):</strong> {required_color if print_type == 'color' else 0}</p>
+        <p><strong>Status:</strong> Pending</p>
+        <p>Please log in to assign an agent to this order.</p>
+        """
+        
+        # In a real app, you'd get admin email from database
+        send_email('admin@example.com', 'New Order Placed', admin_email_content)
+        
+        # Check quota and send warning if needed
+        check_quota_and_notify(session['user_id'])
+        
         cursor.close()
         
         flash('Order placed successfully', 'success')
@@ -301,6 +491,42 @@ def cancel_order(order_id):
     cursor.close()
     return redirect(url_for('customer_dashboard'))
 
+def check_quota_and_notify(customer_id):
+    """Check if customer quota is below 20% and send notification"""
+    cursor = mysql.connection.cursor()
+    cursor.execute("SELECT full_name, email, bw_quota_total, color_quota_total, bw_quota_used, color_quota_used FROM customers WHERE customer_id = %s", (customer_id,))
+    customer = cursor.fetchone()
+    
+    if customer:
+        # Check BW quota
+        if customer['bw_quota_total'] > 0:
+            bw_percent_remaining = ((customer['bw_quota_total'] - customer['bw_quota_used']) / customer['bw_quota_total']) * 100
+            if bw_percent_remaining <= 20:
+                # Send warning email
+                email_content = f"""
+                <h3>Quota Warning</h3>
+                <p><strong>Customer:</strong> {customer['full_name']}</p>
+                <p><strong>Black & White Quota:</strong> {customer['bw_quota_used']}/{customer['bw_quota_total']} used ({bw_percent_remaining:.1f}% remaining)</p>
+                <p>Please consider requesting a quota refill.</p>
+                """
+                send_email(customer['email'], 'Quota Warning - Low BW Quota', email_content)
+        
+        # Check Color quota
+        if customer['color_quota_total'] > 0:
+            color_percent_remaining = ((customer['color_quota_total'] - customer['color_quota_used']) / customer['color_quota_total']) * 100
+            if color_percent_remaining <= 20:
+                # Send warning email
+                email_content = f"""
+                <h3>Quota Warning</h3>
+                <p><strong>Customer:</strong> {customer['full_name']}</p>
+                <p><strong>Color Quota:</strong> {customer['color_quota_used']}/{customer['color_quota_total']} used ({color_percent_remaining:.1f}% remaining)</p>
+                <p>Please consider requesting a quota refill.</p>
+                """
+                send_email(customer['email'], 'Quota Warning - Low Color Quota', email_content)
+    
+    cursor.close()
+
+
 # Agent routes
 @app.route('/agent/dashboard')
 def agent_dashboard():
@@ -325,20 +551,72 @@ def agent_dashboard():
     
     return render_template('agent/dashboard.html', agent=agent, assigned_orders=assigned_orders, completed_orders=completed_orders)
 
+
 @app.route('/agent/orders')
 def agent_orders():
     if 'user_id' not in session or session['user_type'] != 'agent':
         return redirect(url_for('login'))
     
+    # Get pagination, search, and sort parameters
+    page = request.args.get('page', 1, type=int)
+    search = request.args.get('search', '')
+    sort_by = request.args.get('sort_by', 'created_at')
+    sort_order = request.args.get('sort_order', 'desc')
+    
     cursor = mysql.connection.cursor()
     
-    # Get all orders assigned to this agent
-    cursor.execute("SELECT o.*, c.full_name as customer_name FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE o.agent_id = %s ORDER BY o.created_at DESC", (session['user_id'],))
+    # Build query with search and sort
+    query = """SELECT o.*, c.full_name as customer_name FROM orders o 
+               JOIN customers c ON o.customer_id = c.customer_id 
+               WHERE o.agent_id = %s"""
+    params = [session['user_id']]
+    
+    # Add search functionality
+    if search:
+        query += " AND (o.order_code LIKE %s OR o.order_name LIKE %s OR c.full_name LIKE %s)"
+        params.extend([f'%{search}%', f'%{search}%', f'%{search}%'])
+    
+    # Add sorting
+    valid_sort_columns = ['o.created_at', 'o.num_copies_bw', 'o.num_copies_color']
+    if sort_by in valid_sort_columns:
+        query += f" ORDER BY {sort_by} {'DESC' if sort_order == 'desc' else 'ASC'}"
+    else:
+        query += " ORDER BY o.created_at DESC"
+    
+    # Limit for pagination (get 10 per page)
+    offset = (page - 1) * 10
+    query += " LIMIT %s OFFSET %s"
+    params.extend([10, offset])
+    
+    # Get orders
+    cursor.execute(query, params)
     orders = cursor.fetchall()
+    
+    # Get total count for pagination
+    count_query = """SELECT COUNT(*) as total FROM orders o 
+                     JOIN customers c ON o.customer_id = c.customer_id 
+                     WHERE o.agent_id = %s"""
+    count_params = [session['user_id']]
+    if search:
+        count_query += " AND (o.order_code LIKE %s OR o.order_name LIKE %s OR c.full_name LIKE %s)"
+        count_params.extend([f'%{search}%', f'%{search}%', f'%{search}%'])
+    
+    cursor.execute(count_query, count_params)
+    total_orders = cursor.fetchone()['total']
     
     cursor.close()
     
-    return render_template('agent/orders.html', orders=orders)
+    # Calculate pagination
+    total_pages = (total_orders + 9) // 10  # Round up division
+    
+    return render_template('agent/orders.html', 
+                          orders=orders,
+                          page=page,
+                          total_pages=total_pages,
+                          search=search,
+                          sort_by=sort_by,
+                          sort_order=sort_order,
+                          total_orders=total_orders)
 
 @app.route('/agent/place_order_for_customer', methods=['GET', 'POST'])
 def agent_place_order_for_customer():
@@ -431,13 +709,30 @@ def update_order_status(order_id):
     
     cursor = mysql.connection.cursor()
     
-    # Check if order belongs to this agent
-    cursor.execute("SELECT order_id FROM orders WHERE order_id = %s AND agent_id = %s", (order_id, session['user_id']))
+    # Check if order belongs to this agent and get details
+    cursor.execute("""
+        SELECT o.*, c.full_name as customer_name, c.email as customer_email 
+        FROM orders o 
+        JOIN customers c ON o.customer_id = c.customer_id 
+        WHERE o.order_id = %s AND o.agent_id = %s
+    """, (order_id, session['user_id']))
     order = cursor.fetchone()
     
     if order:
         cursor.execute("UPDATE orders SET status = %s WHERE order_id = %s", (new_status, order_id))
         mysql.connection.commit()
+        
+        # Send notification to customer
+        customer_email_content = f"""
+        <h3>Order Status Updated</h3>
+        <p><strong>Order Code:</strong> {order['order_code']}</p>
+        <p><strong>New Status:</strong> {new_status.title()}</p>
+        <p><strong>Previous Status:</strong> {order['status'].title()}</p>
+        <p>Your order status has been updated by the agent.</p>
+        """
+        
+        send_email(order['customer_email'], f'Order {order["order_code"]} Status Updated', customer_email_content)
+        
         flash('Order status updated successfully', 'success')
     else:
         flash('Unauthorized access to this order', 'error')
@@ -488,9 +783,33 @@ def admin_dashboard():
     cursor.execute("SELECT o.*, c.full_name as customer_name FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE o.status = 'pending' ORDER BY o.created_at ASC")
     new_orders = cursor.fetchall()
     
-    # Get available agents
+    # Get available agents with their order counts and prioritize based on logic
     cursor.execute("SELECT * FROM agents")
     agents = cursor.fetchall()
+    
+    # Calculate order counts for each agent
+    for agent in agents:
+        # Count all orders assigned to this agent
+        cursor.execute("SELECT COUNT(*) as total_orders FROM orders WHERE agent_id = %s", (agent['agent_id'],))
+        agent['total_orders'] = cursor.fetchone()['total_orders']
+        
+        # Count orders in 'in_progress' status
+        cursor.execute("SELECT COUNT(*) as in_progress_orders FROM orders WHERE agent_id = %s AND status = 'in_progress'", (agent['agent_id'],))
+        agent['in_progress_orders'] = cursor.fetchone()['in_progress_orders']
+        
+        # Count orders in 'confirmed' status
+        cursor.execute("SELECT COUNT(*) as confirmed_orders FROM orders WHERE agent_id = %s AND status = 'confirmed'", (agent['agent_id'],))
+        agent['confirmed_orders'] = cursor.fetchone()['confirmed_orders']
+    
+    # Sort agents based on priority logic:
+    # 1. Agents with fewer than 50 active orders (total < 50)
+    # 2. Among those, prioritize by fewer 'in_progress' orders first
+    # 3. Then by fewer 'confirmed' orders
+    agents.sort(key=lambda x: (
+        1 if x['total_orders'] >= 50 else 0,  # Prioritize agents with < 50 orders
+        x['in_progress_orders'],  # Then by in_progress orders (fewer first)
+        x['confirmed_orders']     # Then by confirmed orders (fewer first)
+    ))
     
     # Get all customers for quota management
     cursor.execute("SELECT * FROM customers")
@@ -729,8 +1048,33 @@ def assign_order(order_id):
     agent_id = request.form.get('agent_id')
     
     cursor = mysql.connection.cursor()
+    
+    # Get order details
+    cursor.execute("SELECT o.*, c.full_name as customer_name, c.email as customer_email FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE o.order_id = %s", (order_id,))
+    order = cursor.fetchone()
+    
+    # Get agent details
+    cursor.execute("SELECT full_name, email FROM agents WHERE agent_id = %s", (agent_id,))
+    agent = cursor.fetchone()
+    
+    # Update order
     cursor.execute("UPDATE orders SET agent_id = %s, status = 'confirmed' WHERE order_id = %s", (agent_id, order_id))
     mysql.connection.commit()
+    
+    # Send notification to agent
+    agent_email_content = f"""
+    <h3>New Order Assigned</h3>
+    <p><strong>Order Code:</strong> {order['order_code']}</p>
+    <p><strong>Customer:</strong> {order['customer_name']}</p>
+    <p><strong>Customer Email:</strong> {order['customer_email']}</p>
+    <p><strong>Number of Copies (BW):</strong> {order['num_copies_bw']}</p>
+    <p><strong>Number of Copies (Color):</strong> {order['num_copies_color']}</p>
+    <p><strong>Status:</strong> Confirmed</p>
+    <p>Please log in to manage this order.</p>
+    """
+    
+    send_email(agent['email'], 'New Order Assigned', agent_email_content)
+    
     cursor.close()
     
     flash('Order assigned successfully', 'success')
