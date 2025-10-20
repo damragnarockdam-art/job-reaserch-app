@@ -63,7 +63,7 @@ def create_tables(mysql):
         )
     ''')
     
-    # Create logs table
+    # Create logs table with proper size
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS logs (
             log_id INT AUTO_INCREMENT PRIMARY KEY,

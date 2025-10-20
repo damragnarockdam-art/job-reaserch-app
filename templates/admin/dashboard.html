@@ -84,32 +84,29 @@
                 <h5>CSV Import</h5>
             </div>
             <div class="card-body">
-                <div class="row">
-                    <div class="col-md-4">
-                        <form method="POST" action="{{ url_for('import_customers') }}" enctype="multipart/form-data">
-                            <label class="btn btn-outline-primary w-100">
-                                Import Customers
-                                <input type="file" name="file" accept=".csv" hidden>
-                            </label>
-                        </form>
+                <form method="POST" action="{{ url_for('import_customers') }}" enctype="multipart/form-data" class="mb-3">
+                    <div class="input-group">
+                        <input type="file" name="file" accept=".csv" class="form-control" required>
+                        <button type="submit" class="btn btn-outline-primary">Import Customers</button>
                     </div>
-                    <div class="col-md-4">
-                        <form method="POST" action="{{ url_for('import_agents') }}" enctype="multipart/form-data">
-                            <label class="btn btn-outline-info w-100">
-                                Import Agents
-                                <input type="file" name="file" accept=".csv" hidden>
-                            </label>
-                        </form>
+                    <div class="form-text">CSV format: full_name,phone,email,customer_code,password</div>
+                </form>
+                
+                <form method="POST" action="{{ url_for('import_agents') }}" enctype="multipart/form-data" class="mb-3">
+                    <div class="input-group">
+                        <input type="file" name="file" accept=".csv" class="form-control" required>
+                        <button type="submit" class="btn btn-outline-info">Import Agents</button>
                     </div>
-                    <div class="col-md-4">
-                        <form method="POST" action="{{ url_for('import_orders') }}" enctype="multipart/form-data">
-                            <label class="btn btn-outline-success w-100">
-                                Import Orders
-                                <input type="file" name="file" accept=".csv" hidden>
-                            </label>
-                        </form>
+                    <div class="form-text">CSV format: full_name,email,phone,agent_code,password</div>
+                </form>
+                
+                <form method="POST" action="{{ url_for('import_orders') }}" enctype="multipart/form-data">
+                    <div class="input-group">
+                        <input type="file" name="file" accept=".csv" class="form-control" required>
+                        <button type="submit" class="btn btn-outline-success">Import Orders</button>
                     </div>
-                </div>
+                    <div class="form-text">CSV format: agent_code,order_code,customer_code,order_details</div>
+                </form>
             </div>
         </div>
     </div>

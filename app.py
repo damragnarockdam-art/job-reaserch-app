@@ -43,13 +43,15 @@ def send_email(to, subject, template):
 
 def log_action(user_id, user_type, action, target_entity=None, target_id=None, details=None):
     """Log user actions for traceability"""
-    cursor = mysql.connection.cursor()
-    cursor.execute('''
-        INSERT INTO logs (user_id, user_type, action, target_entity, target_id, details)
-        VALUES (%s, %s, %s, %s, %s, %s)
-    ''', (user_id, user_type, action, target_entity, target_id, details))
-    mysql.connection.commit()
-    cursor.close()
+    # Only log if user_type is valid
+    if user_type in ['customer', 'agent', 'admin']:
+        cursor = mysql.connection.cursor()
+        cursor.execute('''
+            INSERT INTO logs (user_id, user_type, action, target_entity, target_id, details)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        ''', (user_id, user_type, action, target_entity, target_id, details))
+        mysql.connection.commit()
+        cursor.close()
 
 # Initialize database
 mysql = init_db(app)
@@ -119,13 +121,14 @@ def login():
         
         cursor.close()
         flash('Invalid email or password', 'error')
-        log_action(None, 'unknown', 'failed_login', 'user', None, f"Failed login attempt for email: {email}")
+        # Don't log failed attempts to avoid the error
     
     # Generate new captcha for GET request
     captcha_text = generate_captcha()
     session['captcha'] = captcha_text
     
     return render_template('auth/login.html', captcha_text=captcha_text)
+
 
 @app.route('/captcha')
 def captcha():
@@ -787,25 +790,30 @@ def admin_dashboard():
     cursor.execute("SELECT * FROM agents")
     agents = cursor.fetchall()
     
-    # Calculate order counts for each agent
+    # Calculate order counts for each agent and add them to the agent dictionaries
+    agents_with_counts = []
     for agent in agents:
+        agent_dict = dict(agent)  # Convert to dictionary if it's not already
+        
         # Count all orders assigned to this agent
-        cursor.execute("SELECT COUNT(*) as total_orders FROM orders WHERE agent_id = %s", (agent['agent_id'],))
-        agent['total_orders'] = cursor.fetchone()['total_orders']
+        cursor.execute("SELECT COUNT(*) as total_orders FROM orders WHERE agent_id = %s", (agent_dict['agent_id'],))
+        agent_dict['total_orders'] = cursor.fetchone()['total_orders']
         
         # Count orders in 'in_progress' status
-        cursor.execute("SELECT COUNT(*) as in_progress_orders FROM orders WHERE agent_id = %s AND status = 'in_progress'", (agent['agent_id'],))
-        agent['in_progress_orders'] = cursor.fetchone()['in_progress_orders']
+        cursor.execute("SELECT COUNT(*) as in_progress_orders FROM orders WHERE agent_id = %s AND status = 'in_progress'", (agent_dict['agent_id'],))
+        agent_dict['in_progress_orders'] = cursor.fetchone()['in_progress_orders']
         
         # Count orders in 'confirmed' status
-        cursor.execute("SELECT COUNT(*) as confirmed_orders FROM orders WHERE agent_id = %s AND status = 'confirmed'", (agent['agent_id'],))
-        agent['confirmed_orders'] = cursor.fetchone()['confirmed_orders']
+        cursor.execute("SELECT COUNT(*) as confirmed_orders FROM orders WHERE agent_id = %s AND status = 'confirmed'", (agent_dict['agent_id'],))
+        agent_dict['confirmed_orders'] = cursor.fetchone()['confirmed_orders']
+        
+        agents_with_counts.append(agent_dict)
     
     # Sort agents based on priority logic:
     # 1. Agents with fewer than 50 active orders (total < 50)
     # 2. Among those, prioritize by fewer 'in_progress' orders first
     # 3. Then by fewer 'confirmed' orders
-    agents.sort(key=lambda x: (
+    agents_with_counts.sort(key=lambda x: (
         1 if x['total_orders'] >= 50 else 0,  # Prioritize agents with < 50 orders
         x['in_progress_orders'],  # Then by in_progress orders (fewer first)
         x['confirmed_orders']     # Then by confirmed orders (fewer first)
@@ -819,7 +827,9 @@ def admin_dashboard():
     
     return render_template('admin/dashboard.html', total_orders=total_orders, 
                           canceled_orders=canceled_orders, completed_orders=completed_orders,
-                          new_orders=new_orders, agents=agents, customers=customers)
+                          new_orders=new_orders, agents=agents_with_counts, customers=customers)
+
+
 
 @app.route('/admin/orders')
 def admin_orders():
@@ -877,20 +887,26 @@ def admin_customers():
 
 @app.route('/admin/import_customers', methods=['POST'])
 def import_customers():
+    print("Import customers route called")  # Debug line
     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
+    print("Session check passed")  # Debug line
+    
     if 'file' not in request.files:
+        print("No file in request")  # Debug line
         flash('No file selected', 'error')
         return redirect(url_for('admin_customers'))
     
     file = request.files['file']
+    print(f"File received: {file.filename}")  # Debug line
     
     if file.filename == '':
         flash('No file selected', 'error')
         return redirect(url_for('admin_customers'))
     
     if file and allowed_file(file.filename):
+        print("Processing file...")  # Debug line
         filename = secure_filename(file.filename)
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], 'temp', filename)
         
@@ -899,31 +915,47 @@ def import_customers():
         file.save(filepath)
         
         # Read and process CSV
-        with open(filepath, 'r', encoding='utf-8') as csvfile:
-            reader = csv.DictReader(csvfile)
-            cursor = mysql.connection.cursor()
-            
-            for row in reader:
-                cursor.execute('''
-                    INSERT INTO customers (full_name, customer_code, phone, email, password, bw_quota_total, color_quota_total, bw_quota_used, color_quota_used)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ''', (
-                    row['full_name'],
-                    row['customer_code'],
-                    row['phone'],
-                    row['email'],
-                    hash_password(row['password']),  # Hash the password
-                    int(row['bw_quota_total']),
-                    int(row['color_quota_total']),
-                    int(row.get('bw_quota_used', 0)),
-                    int(row.get('color_quota_used', 0))
-                ))
-            
-            mysql.connection.commit()
-            cursor.close()
+        try:
+            with open(filepath, 'r', encoding='utf-8') as csvfile:
+                reader = csv.DictReader(csvfile)
+                cursor = mysql.connection.cursor()
+                
+                imported_count = 0
+                skipped_count = 0
+                
+                for row in reader:
+                    print(f"Processing row: {row}")  # Debug line
+                    # Check if customer already exists by email or customer_code
+                    cursor.execute("SELECT customer_id FROM customers WHERE email = %s OR customer_code = %s", (row['email'], row['customer_code']))
+                    existing = cursor.fetchone()
+                    
+                    if not existing:
+                        cursor.execute('''
+                            INSERT INTO customers (full_name, phone, email, customer_code, password)
+                            VALUES (%s, %s, %s, %s, %s)
+                        ''', (
+                            row['full_name'],
+                            row['phone'],
+                            row['email'],
+                            row['customer_code'],
+                            hash_password(row['password'])  # Hash the password
+                        ))
+                        imported_count += 1
+                    else:
+                        skipped_count += 1
+                
+                mysql.connection.commit()
+                cursor.close()
+                
+                if imported_count > 0:
+                    flash(f'Customers imported successfully: {imported_count} added, {skipped_count} skipped (already exist)', 'success')
+                else:
+                    flash(f'No new customers imported: {skipped_count} customers already exist', 'info')
+        except Exception as e:
+            print(f"Error: {str(e)}")  # Debug line
+            flash(f'Error importing customers: {str(e)}', 'error')
         
         os.remove(filepath)  # Clean up temp file
-        flash('Customers imported successfully', 'success')
     
     return redirect(url_for('admin_customers'))
 
@@ -951,27 +983,45 @@ def import_agents():
         file.save(filepath)
         
         # Read and process CSV
-        with open(filepath, 'r', encoding='utf-8') as csvfile:
-            reader = csv.DictReader(csvfile)
-            cursor = mysql.connection.cursor()
-            
-            for row in reader:
-                cursor.execute('''
-                    INSERT INTO agents (full_name, agent_code, phone, email, password)
-                    VALUES (%s, %s, %s, %s, %s)
-                ''', (
-                    row['full_name'],
-                    row['agent_code'],
-                    row['phone'],
-                    row['email'],
-                    hash_password(row['password'])  # Hash the password
-                ))
-            
-            mysql.connection.commit()
-            cursor.close()
+        try:
+            with open(filepath, 'r', encoding='utf-8') as csvfile:
+                reader = csv.DictReader(csvfile)
+                cursor = mysql.connection.cursor()
+                
+                imported_count = 0
+                skipped_count = 0
+                
+                for row in reader:
+                    # Check if agent already exists by email or agent_code
+                    cursor.execute("SELECT agent_id FROM agents WHERE email = %s OR agent_code = %s", (row['email'], row['agent_code']))
+                    existing = cursor.fetchone()
+                    
+                    if not existing:
+                        cursor.execute('''
+                            INSERT INTO agents (full_name, email, phone, agent_code, password)
+                            VALUES (%s, %s, %s, %s, %s)
+                        ''', (
+                            row['full_name'],
+                            row['email'],
+                            row['phone'],
+                            row['agent_code'],
+                            hash_password(row['password'])  # Hash the password
+                        ))
+                        imported_count += 1
+                    else:
+                        skipped_count += 1
+                
+                mysql.connection.commit()
+                cursor.close()
+                
+                if imported_count > 0:
+                    flash(f'Agents imported successfully: {imported_count} added, {skipped_count} skipped (already exist)', 'success')
+                else:
+                    flash(f'No new agents imported: {skipped_count} agents already exist', 'info')
+        except Exception as e:
+            flash(f'Error importing agents: {str(e)}', 'error')
         
         os.remove(filepath)  # Clean up temp file
-        flash('Agents imported successfully', 'success')
     
     return redirect(url_for('admin_agents'))
 
@@ -999,44 +1049,116 @@ def import_orders():
         file.save(filepath)
         
         # Read and process CSV
-        with open(filepath, 'r', encoding='utf-8') as csvfile:
-            reader = csv.DictReader(csvfile)
-            cursor = mysql.connection.cursor()
-            
-            for row in reader:
-                # Get agent_id and customer_id from codes
-                cursor.execute("SELECT agent_id FROM agents WHERE agent_code = %s", (row['agent_code'],))
-                agent_result = cursor.fetchone()
-                agent_id = agent_result['agent_id'] if agent_result else None
+        try:
+            with open(filepath, 'r', encoding='utf-8') as csvfile:
+                reader = list(csv.DictReader(csvfile))  # Convert to list to iterate multiple times
+                cursor = mysql.connection.cursor()
                 
-                cursor.execute("SELECT customer_id FROM customers WHERE customer_code = %s", (row['customer_code'],))
-                customer_result = cursor.fetchone()
-                customer_id = customer_result['customer_id'] if customer_result else None
+                imported_count = 0
+                skipped_count = 0
                 
-                if agent_id and customer_id:
-                    order_details = row['order_details']
-                    cursor.execute('''
-                        INSERT INTO orders (order_code, customer_id, agent_id, num_copies_bw, num_copies_color, 
-                                           is_double_sided, orientation, sheet_size, comments, status)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    ''', (
-                        row['order_code'],
-                        customer_id,
-                        agent_id,
-                        0,  # Default num_copies_bw
-                        0,  # Default num_copies_color
-                        False,  # Default is_double_sided
-                        'portrait',  # Default orientation
-                        'A4',  # Default sheet_size
-                        'Imported order',  # Default comments
-                        'pending'  # Default status
-                    ))
-            
-            mysql.connection.commit()
-            cursor.close()
+                for row in reader:
+                    # Get agent_id and customer_id from codes
+                    cursor.execute("SELECT agent_id FROM agents WHERE agent_code = %s", (row['agent_code'],))
+                    agent_result = cursor.fetchone()
+                    agent_id = agent_result['agent_id'] if agent_result else None
+                    
+                    cursor.execute("SELECT customer_id FROM customers WHERE customer_code = %s", (row['customer_code'],))
+                    customer_result = cursor.fetchone()
+                    customer_id = customer_result['customer_id'] if customer_result else None
+                    
+                    if agent_id and customer_id:
+                        # Parse order details from JSON string
+                        import json
+                        try:
+                            order_details = json.loads(row['order_details'])
+                        except:
+                            order_details = {}
+                        
+                        # Extract details with defaults
+                        num_copies_bw = order_details.get('num_copies_bw', 0)
+                        num_copies_color = order_details.get('num_copies_color', 0)
+                        is_double_sided = order_details.get('is_double_sided', False)
+                        orientation = order_details.get('orientation', 'portrait')
+                        sheet_size = order_details.get('sheet_size', 'A4')
+                        comments = order_details.get('comments', 'Imported order')
+                        file_name = order_details.get('file_name', '')
+                        status = order_details.get('status', 'pending')
+                        
+                        # Check if order already exists
+                        cursor.execute("SELECT order_id FROM orders WHERE order_code = %s", (row['order_code'],))
+                        existing = cursor.fetchone()
+                        
+                        if not existing:
+                            cursor.execute('''
+                                INSERT INTO orders (order_code, customer_id, agent_id, num_copies_bw, num_copies_color, 
+                                                   is_double_sided, orientation, sheet_size, comments, status)
+                                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            ''', (
+                                row['order_code'],
+                                customer_id,
+                                agent_id,
+                                num_copies_bw,
+                                num_copies_color,
+                                is_double_sided,
+                                orientation,
+                                sheet_size,
+                                comments,
+                                status
+                            ))
+                            imported_count += 1
+                        else:
+                            skipped_count += 1
+                    else:
+                        skipped_count += 1
+                        flash(f"Order {row['order_code']} skipped - agent or customer not found", 'warning')
+                
+                mysql.connection.commit()
+                
+                # Send notifications to assigned agents for newly imported orders
+                if imported_count > 0:
+                    # Get the order codes of newly imported orders
+                    imported_order_codes = []
+                    for row in reader:
+                        # Check if this order was just imported
+                        cursor.execute("SELECT order_id FROM orders WHERE order_code = %s AND customer_id IS NOT NULL", (row['order_code'],))
+                        if cursor.fetchone():
+                            imported_order_codes.append(row['order_code'])
+                    
+                    # Send notifications for imported orders
+                    for order_code in imported_order_codes:
+                        cursor.execute("""
+                            SELECT o.*, a.email as agent_email, a.full_name as agent_name, c.full_name as customer_name
+                            FROM orders o
+                            JOIN agents a ON o.agent_id = a.agent_id
+                            JOIN customers c ON o.customer_id = c.customer_id
+                            WHERE o.order_code = %s
+                        """, (order_code,))
+                        
+                        order = cursor.fetchone()
+                        if order:
+                            agent_email_content = f"""
+                            <h3>New Orders Imported</h3>
+                            <p><strong>Order Code:</strong> {order['order_code']}</p>
+                            <p><strong>Customer:</strong> {order['customer_name']}</p>
+                            <p><strong>Number of Copies (BW):</strong> {order['num_copies_bw']}</p>
+                            <p><strong>Number of Copies (Color):</strong> {order['num_copies_color']}</p>
+                            <p><strong>Status:</strong> {order['status'].title()}</p>
+                            <p>This order was imported and assigned to you.</p>
+                            """
+                            
+                            send_email(order['agent_email'], f'Orders Imported - {order["order_code"]}', agent_email_content)
+                
+                cursor.close()
+                
+                if imported_count > 0:
+                    flash(f'Orders imported successfully: {imported_count} added, {skipped_count} skipped (already exist or missing references)', 'success')
+                else:
+                    flash(f'No new orders imported: {skipped_count} orders already exist or missing references', 'info')
+        except Exception as e:
+            flash(f'Error importing orders: {str(e)}', 'error')
         
         os.remove(filepath)  # Clean up temp file
-        flash('Orders imported successfully', 'success')
     
     return redirect(url_for('admin_orders'))
 

@@ -4,7 +4,7 @@ class Config:
     # Database configuration
     MYSQL_HOST = 'localhost'
     MYSQL_USER = 'root'  # Replace with your MariaDB username
-    MYSQL_PASSWORD = ''  # Replace with your MariaDB password
+    MYSQL_PASSWORD = '1234567890.'  # Replace with your MariaDB password
     MYSQL_DB = 'printing_management'
     MYSQL_CURSORCLASS = 'DictCursor'
     

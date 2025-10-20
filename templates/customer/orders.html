@@ -125,7 +125,7 @@
         {% endif %}
         
         <div class="text-center mt-3">
-            Showing {{ (page-1)*10 + 1 }} to {{ min(page*10, total_orders) }} of {{ total_orders }} orders
+            Showing {{ (page-1)*10 + 1 }} to {{ [(page*10), total_orders]|min }} of {{ total_orders }} orders
         </div>
     </div>
 </div>
