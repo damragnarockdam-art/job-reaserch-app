@@ -8,7 +8,7 @@ def init_db(app):
 def create_tables(mysql):
     cursor = mysql.connection.cursor()
     
-    # Create customers table
+    # Create customers table with reset token columns
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS customers (
             customer_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -21,12 +21,14 @@ def create_tables(mysql):
             color_quota_total INT DEFAULT 100,
             bw_quota_used INT DEFAULT 0,
             color_quota_used INT DEFAULT 0,
+            reset_token VARCHAR(255) NULL,
+            reset_token_expires DATETIME NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         )
     ''')
     
-    # Create agents table
+    # Create agents table with reset token columns
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS agents (
             agent_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -35,12 +37,14 @@ def create_tables(mysql):
             phone VARCHAR(20),
             agent_code VARCHAR(6) UNIQUE NOT NULL,
             password VARCHAR(255) NOT NULL,
+            reset_token VARCHAR(255) NULL,
+            reset_token_expires DATETIME NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         )
     ''')
     
-    # Create orders table
+    # Create orders table (unchanged)
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS orders (
             order_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -63,7 +67,7 @@ def create_tables(mysql):
         )
     ''')
     
-    # Create logs table with proper size
+    # Create logs table (unchanged)
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS logs (
             log_id INT AUTO_INCREMENT PRIMARY KEY,

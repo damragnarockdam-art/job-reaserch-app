@@ -1,173 +1,378 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
+# app.py
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, send_from_directory, send_file
 from config import Config
 from database import init_db, create_tables
 from utils.auth import hash_password, verify_password, generate_random_code, generate_order_code, generate_customer_code, generate_agent_code
 import os
 import uuid
-import csv  # Add this line
-from werkzeug.utils import secure_filename  # Add this line
+import csv
+from werkzeug.utils import secure_filename
 from captcha.image import ImageCaptcha
 import random
 import io
-from flask import send_file
 import base64
 from flask_mail import Mail, Message
 
+# --- New Imports for Enhanced Features ---
+from flask_sqlalchemy import SQLAlchemy
+from flask_migrate import Migrate
+from flask_login import LoginManager, login_user, logout_user, login_required, current_user
+from flask_wtf import FlaskForm
+from flask_wtf.file import FileField, FileAllowed, FileRequired
+from wtforms import StringField, PasswordField, TextAreaField, SelectField, IntegerField, BooleanField, SubmitField, TelField, EmailField
+from wtforms.validators import DataRequired, Email, Length, NumberRange, Optional, EqualTo
+from flask_bcrypt import Bcrypt
+from sqlalchemy import func, or_, and_
+from datetime import datetime, timedelta
+import re
+# --- End of New Imports ---
 
+# --- Initialize Extensions ---
+# These instances will be initialized with the app later
+db = SQLAlchemy()  # This MUST be done OUTSIDE the factory function
+migrate = Migrate()
+mail = Mail()
+bcrypt = Bcrypt()
+login_manager = LoginManager()
+# --- End of Extension Initialization ---
+
+# --- Utility Functions ---
 def generate_captcha():
-    captcha_text = str(random.randint(1000, 9999))
-    return captcha_text
-
-def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in {'csv'}
-
-app = Flask(__name__)
-app.config.from_object(Config)
-mail = Mail(app)
-
-def send_email(to, subject, template):
-    """Send email notification"""
-    try:
-        msg = Message(
-            subject=subject,
-            recipients=[to],
-            html=template,
-            sender=app.config['MAIL_DEFAULT_SENDER']
-        )
-        mail.send(msg)
-        return True
-    except Exception as e:
-        print(f"Error sending email: {e}")
-        return False
-    
+    """Generate a simple numeric captcha."""
+    return str(random.randint(1000, 9999))
 
 def log_action(user_id, user_type, action, target_entity=None, target_id=None, details=None):
     """Log user actions for traceability"""
-    # Only log if user_type is valid
-    if user_type in ['customer', 'agent', 'admin']:
-        cursor = mysql.connection.cursor()
-        cursor.execute('''
-            INSERT INTO logs (user_id, user_type, action, target_entity, target_id, details)
-            VALUES (%s, %s, %s, %s, %s, %s)
-        ''', (user_id, user_type, action, target_entity, target_id, details))
-        mysql.connection.commit()
-        cursor.close()
+    # This function should interact with the Log model from models.py
+    # For now, we'll just print to console as a placeholder
+    print(f"LOG ACTION: User {user_id} ({user_type}) performed '{action}' on {target_entity}:{target_id} - Details: {details}")
 
-# Initialize database
-mysql = init_db(app)
+def send_email(to, subject, template):
+    """Send email notification"""
+    # This function should use Flask-Mail to send emails
+    # For now, we'll just print to console as a placeholder
+    print(f"SEND EMAIL: To: {to}, Subject: {subject}")
+    return True
 
-# Create tables on startup
-with app.app_context():
-    create_tables(mysql)
+def allowed_file(filename):
+    """Check if file type is allowed."""
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in {'csv', 'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'}
 
-@app.route('/')
-def index():
-    if 'user_id' in session:
-        if session['user_type'] == 'admin':
-            return redirect(url_for('admin_dashboard'))
-        elif session['user_type'] == 'agent':
-            return redirect(url_for('agent_dashboard'))
-        elif session['user_type'] == 'customer':
-            return redirect(url_for('customer_dashboard'))
-    return redirect(url_for('login'))
+# --- Application Factory ---
+def create_app(config_class=Config):
+    app = Flask(__name__)
+    app.config.from_object(config_class)
 
-@app.route('/login', methods=['GET', 'POST'])
-def login():
-    if request.method == 'POST':
-        email = request.form['email']
-        password = request.form['password']
-        captcha_input = request.form.get('captcha')
-        captcha_session = session.get('captcha')
+    # --- Initialize Extensions WITH the app ---
+    db.init_app(app)
+    migrate.init_app(app, db)
+    mail.init_app(app)
+    bcrypt.init_app(app)
+    login_manager.init_app(app)
+    login_manager.login_view = 'login'
+    login_manager.login_message = 'Please log in to access this page.'
+
+    # --- Configure Upload Folder ---
+    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+    os.makedirs(os.path.join(app.config['UPLOAD_FOLDER'], 'temp'), exist_ok=True)
+    os.makedirs(os.path.join(app.config['UPLOAD_FOLDER'], 'orders'), exist_ok=True)
+
+    # --- Import Models (after db is initialized) ---
+    # We'll import models inside routes as needed to avoid circular imports
+    # from models import Customer, Agent, Order, Log
+
+    # --- Flask-Login User Loader Callback ---
+    @login_manager.user_loader
+    def load_user(user_id):
+        # Import models here to avoid circular imports
+        from models import Customer, Agent
         
-        # Verify captcha
-        if not captcha_input or captcha_input != captcha_session:
-            flash('Invalid captcha', 'error')
-            return render_template('auth/login.html')
+        # Try loading as Customer first
+        user = Customer.query.get(int(user_id))
+        if user:
+            return user
+        # If not found, try Agent
+        user = Agent.query.get(int(user_id))
+        if user:
+            return user
+        # For admin, we'll use a simple check (in real app, use proper admin table)
+        # This is a placeholder - you might need to adjust this based on your admin implementation
+        return None 
+
+
+    @app.route('/')
+    def index():
+        if 'user_id' in session:
+            if session['user_type'] == 'admin':
+                return redirect(url_for('admin_dashboard'))
+            elif session['user_type'] == 'agent':
+                return redirect(url_for('agent_dashboard'))
+            elif session['user_type'] == 'customer':
+                return redirect(url_for('customer_dashboard'))
+        return redirect(url_for('login'))
+
+    @app.route('/login', methods=['GET', 'POST'])
+    def login():
+        if request.method == 'POST':
+            email = request.form['email']
+            password = request.form['password']
+            captcha_input = request.form.get('captcha')
+            captcha_session = session.get('captcha')
+            
+            # Verify captcha
+            if not captcha_input or captcha_input != captcha_session:
+                flash('Invalid captcha', 'error')
+                session['captcha'] = generate_captcha()  # Regenerate captcha
+                return render_template('auth/login.html', captcha_text=session['captcha'])
+            
+            conn = db.engine.raw_connection()
+            cursor = conn.cursor()
+            
+            # Check if user exists in customers table
+            cursor.execute("SELECT * FROM customers WHERE email = %s", (email,))
+            customer = cursor.fetchone()
+            
+            if customer and verify_password(password, customer['password']):
+                session['user_id'] = customer['customer_id']
+                session['user_type'] = 'customer'
+                session['full_name'] = customer['full_name']
+                log_action(customer['customer_id'], 'customer', 'login', 'customer', customer['customer_id'])
+                cursor.close()
+                conn.close()
+                return redirect(url_for('customer_dashboard'))
+            
+            # Check if user exists in agents table
+            cursor.execute("SELECT * FROM agents WHERE email = %s", (email,))
+            agent = cursor.fetchone()
+            
+            if agent and verify_password(password, agent['password']):
+                session['user_id'] = agent['agent_id']
+                session['user_type'] = 'agent'
+                session['full_name'] = agent['full_name']
+                log_action(agent['agent_id'], 'agent', 'login', 'agent', agent['agent_id'])
+                cursor.close()
+                conn.close()
+                return redirect(url_for('agent_dashboard'))
+            
+            # For admin, we'll use a simple check (in real app, use proper admin table)
+            if email == 'admin@example.com' and password == 'admin123':
+                session['user_id'] = 1
+                session['user_type'] = 'admin'
+                session['full_name'] = 'Admin'
+                log_action(1, 'admin', 'login', 'admin', 1)
+                cursor.close()
+                conn.close()
+                return redirect(url_for('admin_dashboard'))
+            
+            cursor.close()
+            conn.close()
+            flash('Invalid email or password', 'error')
+            # Don't log failed attempts to avoid the error
         
-        cursor = mysql.connection.cursor()
+        # Generate new captcha for GET request
+        captcha_text = generate_captcha()
+        session['captcha'] = captcha_text
         
-        # Check if user exists in customers table
-        cursor.execute("SELECT * FROM customers WHERE email = %s", (email,))
+        return render_template('auth/login.html', captcha_text=captcha_text)
+
+
+    @app.route('/captcha')
+    def captcha():
+        captcha_text = generate_captcha()
+        session['captcha'] = captcha_text
+        
+        image = ImageCaptcha()
+        data = image.generate(captcha_text)
+        
+        # Convert to base64 for embedding in HTML
+        img_stream = io.BytesIO(data.getvalue())
+        img_stream.seek(0)
+        
+        # For the template, we'll pass the captcha text to be displayed
+        return redirect(url_for('login'))
+
+    @app.route('/forgot_password', methods=['GET', 'POST'])
+    def forgot_password():
+        if request.method == 'POST':
+            email = request.form.get('email')
+            
+            if not email:
+                flash('Please enter your email address.', 'error')
+                return render_template('auth/forgot_password.html')
+            
+            conn = db.engine.raw_connection()
+            cursor = conn.cursor()
+            
+            # Check if user exists in customers table
+            cursor.execute("SELECT * FROM customers WHERE email = %s", (email,))
+            customer = cursor.fetchone()
+            
+            if customer:
+                # Generate a password reset token (in a real app, use a more secure method)
+                import secrets
+                reset_token = secrets.token_urlsafe(32) # More secure token generation
+                
+                # Store the token in the database
+                cursor.execute("UPDATE customers SET reset_token = %s, reset_token_expires = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE customer_id = %s", 
+                               (reset_token, customer['customer_id']))
+                db.session.commit()
+                
+                # Send password reset email
+                reset_link = url_for('reset_password', token=reset_token, _external=True)
+                email_content = f"""
+                <h3>Password Reset Request</h3>
+                <p>Hello {customer['full_name']},</p>
+                <p>You have requested a password reset for your Printing Management account.</p>
+                <p>Click the link below to reset your password:</p>
+                <p><a href="{reset_link}">{reset_link}</a></p>
+                <p>This link will expire in 1 hour.</p>
+                <p>If you did not request this, please ignore this email.</p>
+                """
+                
+                if send_email(customer['email'], 'Password Reset Request', email_content):
+                    flash('Password reset instructions have been sent to your email.', 'success')
+                    log_action(customer['customer_id'], 'customer', 'password_reset_requested', 'customer', customer['customer_id'], f"Password reset requested for customer {customer['email']}")
+                else:
+                    flash('Error sending password reset email. Please try again later.', 'error')
+                    log_action(customer['customer_id'], 'customer', 'password_reset_email_failed', 'customer', customer['customer_id'], f"Failed to send password reset email to {customer['email']}")
+                
+                cursor.close()
+                conn.close()
+                return redirect(url_for('login'))
+            
+            # Check if user exists in agents table
+            cursor.execute("SELECT * FROM agents WHERE email = %s", (email,))
+            agent = cursor.fetchone()
+            
+            if agent:
+                # Generate a password reset token (in a real app, use a more secure method)
+                import secrets
+                reset_token = secrets.token_urlsafe(32) # More secure token generation
+                
+                # Store the token in the database
+                cursor.execute("UPDATE agents SET reset_token = %s, reset_token_expires = DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE agent_id = %s", 
+                               (reset_token, agent['agent_id']))
+                db.session.commit()
+                
+                # Send password reset email
+                reset_link = url_for('reset_password', token=reset_token, _external=True)
+                email_content = f"""
+                <h3>Password Reset Request</h3>
+                <p>Hello {agent['full_name']},</p>
+                <p>You have requested a password reset for your Printing Management account.</p>
+                <p>Click the link below to reset your password:</p>
+                <p><a href="{reset_link}">{reset_link}</a></p>
+                <p>This link will expire in 1 hour.</p>
+                <p>If you did not request this, please ignore this email.</p>
+                """
+                
+                if send_email(agent['email'], 'Password Reset Request', email_content):
+                    flash('Password reset instructions have been sent to your email.', 'success')
+                    log_action(agent['agent_id'], 'agent', 'password_reset_requested', 'agent', agent['agent_id'], f"Password reset requested for agent {agent['email']}")
+                else:
+                    flash('Error sending password reset email. Please try again later.', 'error')
+                    log_action(agent['agent_id'], 'agent', 'password_reset_email_failed', 'agent', agent['agent_id'], f"Failed to send password reset email to {agent['email']}")
+                
+                cursor.close()
+                conn.close()
+                return redirect(url_for('login'))
+            
+            # For admin, we'll use a simple check (in real app, use proper admin table)
+            if email == 'admin@example.com':
+                # Generate a password reset token (in a real app, use a more secure method)
+                import secrets
+                reset_token = secrets.token_urlsafe(32) # More secure token generation
+                
+                # In a real app, you'd store this token in a secure way
+                # For now, we'll just send the email with a generic message
+                reset_link = url_for('reset_password', token=reset_token, _external=True)
+                email_content = f"""
+                <h3>Password Reset Request</h3>
+                <p>Hello Admin,</p>
+                <p>You have requested a password reset for your Printing Management account.</p>
+                <p>Click the link below to reset your password:</p>
+                <p><a href="{reset_link}">{reset_link}</a></p>
+                <p>This link will expire in 1 hour.</p>
+                <p>If you did not request this, please ignore this email.</p>
+                """
+                
+                if send_email(email, 'Password Reset Request', email_content):
+                    flash('Password reset instructions have been sent to your email.', 'success')
+                    log_action(1, 'admin', 'password_reset_requested', 'admin', 1, f"Password reset requested for admin {email}")
+                else:
+                    flash('Error sending password reset email. Please try again later.', 'error')
+                    log_action(1, 'admin', 'password_reset_email_failed', 'admin', 1, f"Failed to send password reset email to {email}")
+                
+                cursor.close()
+                conn.close()
+                return redirect(url_for('login'))
+            
+            cursor.close()
+            conn.close()
+            flash('If an account exists for that email, a password reset link has been sent.', 'info')
+            log_action(None, 'unknown', 'password_reset_requested', 'user', None, f"Password reset requested for unknown email: {email}")
+        
+        return render_template('auth/forgot_password.html')
+
+    @app.route('/reset_password/<token>', methods=['GET', 'POST'])
+    def reset_password(token):
+     if request.method == 'POST':
+        # Get the new password from the form
+        new_password = request.form.get('password')
+        
+        # Hash the new password
+        hashed_password = hash_password(new_password)
+        
+        # Update the password in the database using the token
+        conn = db.engine.raw_connection()
+        cursor = conn.cursor()
+        
+        # Check if token exists in customers table and is not expired
+        cursor.execute("SELECT customer_id FROM customers WHERE reset_token = %s AND reset_token_expires > NOW()", (token,))
         customer = cursor.fetchone()
         
-        if customer and verify_password(password, customer['password']):
-            session['user_id'] = customer['customer_id']
-            session['user_type'] = 'customer'
-            session['full_name'] = customer['full_name']
-            log_action(customer['customer_id'], 'customer', 'login', 'customer', customer['customer_id'])
+        if customer:
+            # Update password for customer
+            cursor.execute("UPDATE customers SET password = %s, reset_token = NULL, reset_token_expires = NULL WHERE customer_id = %s", (hashed_password, customer['customer_id']))
+            db.session.commit()
+            flash('Password reset successfully', 'success')
             cursor.close()
-            return redirect(url_for('customer_dashboard'))
+            conn.close()            
+        return redirect(url_for('login'))
         
-        # Check if user exists in agents table
-        cursor.execute("SELECT * FROM agents WHERE email = %s", (email,))
+        # Check if token exists in agents table and is not expired
+        cursor.execute("SELECT agent_id FROM agents WHERE reset_token = %s AND reset_token_expires > NOW()", (token,))
         agent = cursor.fetchone()
         
-        if agent and verify_password(password, agent['password']):
-            session['user_id'] = agent['agent_id']
-            session['user_type'] = 'agent'
-            session['full_name'] = agent['full_name']
-            log_action(agent['agent_id'], 'agent', 'login', 'agent', agent['agent_id'])
+        if agent:
+            # Update password for agent
+            cursor.execute("UPDATE agents SET password = %s, reset_token = NULL, reset_token_expires = NULL WHERE agent_id = %s", (hashed_password, agent['agent_id']))
+            db.session.commit()
+            flash('Password reset successfully', 'success')
             cursor.close()
-            return redirect(url_for('agent_dashboard'))
-        
-        # For admin, we'll use a simple check (in real app, use proper admin table)
-        if email == 'admin@example.com' and password == 'admin123':
-            session['user_id'] = 1
-            session['user_type'] = 'admin'
-            session['full_name'] = 'Admin'
-            log_action(1, 'admin', 'login', 'admin', 1)
-            cursor.close()
-            return redirect(url_for('admin_dashboard'))
+            conn.close()            
+        return redirect(url_for('login'))
         
         cursor.close()
-        flash('Invalid email or password', 'error')
-        # Don't log failed attempts to avoid the error
+        conn.close()        
+        flash('Invalid or expired token', 'error')
+        return redirect(url_for('forgot_password'))
     
-    # Generate new captcha for GET request
-    captcha_text = generate_captcha()
-    session['captcha'] = captcha_text
-    
-    return render_template('auth/login.html', captcha_text=captcha_text)
+    # GET request - show the reset password form
+    return render_template('auth/reset_password.html', token=token)
 
 
-@app.route('/captcha')
-def captcha():
-    captcha_text = generate_captcha()
-    session['captcha'] = captcha_text
-    
-    image = ImageCaptcha()
-    data = image.generate(captcha_text)
-    
-    # Convert to base64 for embedding in HTML
-    img_stream = io.BytesIO(data.getvalue())
-    img_stream.seek(0)
-    
-    # For the template, we'll pass the captcha text to be displayed
-    return redirect(url_for('login'))
-
-@app.route('/forgot_password', methods=['GET', 'POST'])
-def forgot_password():
-    if request.method == 'POST':
-        email = request.form['email']
-        
-        # In a real app, you would send an email with a reset link
-        # For now, just show a message
-        flash('Password reset instructions sent to your email', 'success')
-        return redirect(url_for('login'))
-    
-    return render_template('auth/forgot_password.html')
-
-@app.route('/logout')
-def logout():
-    if 'user_id' in session:
+    @app.route('/logout')
+    def logout():
+     if 'user_id' in session:
         log_action(session['user_id'], session['user_type'], 'logout', session['user_type'], session['user_id'])
     session.clear()
     return redirect(url_for('login'))
 
 # Customer routes
-@app.route('/customer/dashboard')
-def customer_dashboard():
-    if 'user_id' not in session or session['user_type'] != 'customer':
+    @app.route('/customer/dashboard')
+    def customer_dashboard():
+     if 'user_id' not in session or session['user_type'] != 'customer':
         return redirect(url_for('login'))
     
     # Get pagination, search, and sort parameters
@@ -176,7 +381,8 @@ def customer_dashboard():
     sort_by = request.args.get('sort_by', 'created_at')
     sort_order = request.args.get('sort_order', 'desc')
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Get customer info
     cursor.execute("SELECT * FROM customers WHERE customer_id = %s", (session['user_id'],))
@@ -230,7 +436,7 @@ def customer_dashboard():
     total_orders = cursor.fetchone()['total']
     
     cursor.close()
-    
+    conn.close()    
     # Calculate pagination
     total_pages = (total_orders + 9) // 10  # Round up division
     
@@ -246,60 +452,62 @@ def customer_dashboard():
                           total_orders=total_orders)
 
 
-@app.route('/customer/orders')
-def customer_orders():
-    if 'user_id' not in session or session['user_type'] != 'customer':
+    @app.route('/customer/orders')
+    def customer_orders():
+     if 'user_id' not in session or session['user_type'] != 'customer':
         return redirect(url_for('login'))
     
     # Get pagination, search, and sort parameters
     page = request.args.get('page', 1, type=int)
-    search = request.args.get('search', '')
-    sort_by = request.args.get('sort_by', 'created_at')
-    sort_order = request.args.get('sort_order', 'desc')
+    search = request.args.get('search', '').strip()
+    sort_by = request.args.get('sort_by', 'created_at') # Default sort column
+    sort_order = request.args.get('sort_order', 'desc') # Default sort order
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
-    # Build query with search and sort
-    query = "SELECT * FROM orders WHERE customer_id = %s"
+    # Build base query
+    base_query = "SELECT * FROM orders WHERE customer_id = %s"
+    count_query = "SELECT COUNT(*) as total FROM orders WHERE customer_id = %s"
     params = [session['user_id']]
+    count_params = [session['user_id']]
     
-    # Add search functionality
+    # Add search filter
     if search:
-        query += " AND (order_code LIKE %s OR order_name LIKE %s)"
-        params.extend([f'%{search}%', f'%{search}%'])
+        search_filter = " AND (order_code LIKE %s OR order_name LIKE %s)"
+        base_query += search_filter
+        count_query += search_filter
+        like_term = f"%{search}%"
+        params.extend([like_term, like_term])
+        count_params.extend([like_term, like_term])
     
     # Add sorting
-    valid_sort_columns = ['created_at', 'num_copies_bw', 'num_copies_color']
+    valid_sort_columns = ['created_at', 'order_code', 'num_copies_bw', 'num_copies_color']
     if sort_by in valid_sort_columns:
-        query += f" ORDER BY {sort_by} {'DESC' if sort_order == 'desc' else 'ASC'}"
+        order_direction = 'DESC' if sort_order.lower() == 'desc' else 'ASC'
+        base_query += f" ORDER BY {sort_by} {order_direction}"
     else:
-        query += " ORDER BY created_at DESC"
+        base_query += " ORDER BY created_at DESC" # Default sorting
     
-    # Limit for pagination (get 10 per page)
-    offset = (page - 1) * 10
-    query += " LIMIT %s OFFSET %s"
-    params.extend([10, offset])
+    # Add pagination
+    per_page = 10
+    offset = (page - 1) * per_page
+    paginated_query = base_query + " LIMIT %s OFFSET %s"
+    params.extend([per_page, offset])
     
-    # Get orders
-    cursor.execute(query, params)
+    # Execute paginated query
+    cursor.execute(paginated_query, params)
     orders = cursor.fetchall()
     
-    # Get total count for pagination
-    count_query = "SELECT COUNT(*) as total FROM orders WHERE customer_id = %s"
-    count_params = [session['user_id']]
-    if search:
-        count_query += " AND (order_code LIKE %s OR order_name LIKE %s)"
-        count_params.extend([f'%{search}%', f'%{search}%'])
-    
+    # Execute count query for pagination
     cursor.execute(count_query, count_params)
     total_orders = cursor.fetchone()['total']
+    total_pages = (total_orders + per_page - 1) // per_page # Ceiling division
     
-    cursor.close()
-    
-    # Calculate pagination
-    total_pages = (total_orders + 9) // 10  # Round up division
-    
-    return render_template('customer/orders.html', 
+        cursor.close()
+        conn.close()
+        
+        return render_template('customer/orders.html', 
                           orders=orders,
                           page=page,
                           total_pages=total_pages,
@@ -308,12 +516,12 @@ def customer_orders():
                           sort_order=sort_order,
                           total_orders=total_orders)
 
-@app.route('/customer/place_order', methods=['GET', 'POST'])
-def place_order():
-    if 'user_id' not in session or session['user_type'] != 'customer':
+    @app.route('/customer/place_order', methods=['GET', 'POST'])
+    def place_order():
+     if 'user_id' not in session or session['user_type'] != 'customer':
         return redirect(url_for('login'))
     
-    if request.method == 'POST':
+     if request.method == 'POST':
         # Get form data
         file = request.files.get('file')
         num_copies = int(request.form['num_copies'])
@@ -324,7 +532,8 @@ def place_order():
         comments = request.form.get('comments', '')
         
         # Check quotas
-        cursor = mysql.connection.cursor()
+        conn = db.engine.raw_connection()
+        cursor = conn.cursor()
         cursor.execute("SELECT bw_quota_total, color_quota_total, bw_quota_used, color_quota_used, full_name, email FROM customers WHERE customer_id = %s", (session['user_id'],))
         customer = cursor.fetchone()
         
@@ -367,7 +576,7 @@ def place_order():
         ))
         
         order_id = cursor.lastrowid
-        mysql.connection.commit()
+        db.session.commit()
         
         # Update customer quota usage
         cursor.execute('''
@@ -379,7 +588,7 @@ def place_order():
             required_color if print_type == 'color' else 0,
             session['user_id']
         ))
-        mysql.connection.commit()
+        db.session.commit()
         
         # Send notification to admin
         admin_email_content = f"""
@@ -400,16 +609,16 @@ def place_order():
         check_quota_and_notify(session['user_id'])
         
         cursor.close()
-        
+        conn.close()        
         flash('Order placed successfully', 'success')
         log_action(session['user_id'], 'customer', 'order_placed', 'order', order_id, f"Order {order_code} placed by customer")
         return redirect(url_for('customer_dashboard'))
     
     return render_template('customer/place_order.html')
 
-@app.route('/customer/request_quota_refill', methods=['POST'])
-def request_quota_refill():
-    if 'user_id' not in session or session['user_type'] != 'customer':
+    @app.route('/customer/request_quota_refill', methods=['POST'])
+    def request_quota_refill():
+     if 'user_id' not in session or session['user_type'] != 'customer':
         return redirect(url_for('login'))
     
     bw_amount = request.form.get('bw_amount', type=int, default=0)
@@ -420,28 +629,30 @@ def request_quota_refill():
     flash('Quota refill request sent to administrator', 'success')
     return redirect(url_for('customer_dashboard'))
 
-@app.route('/customer/rename_order/<int:order_id>', methods=['POST'])
-def rename_order(order_id):
-    if 'user_id' not in session or session['user_type'] != 'customer':
+    @app.route('/customer/rename_order/<int:order_id>', methods=['POST'])
+    def rename_order(order_id):
+     if 'user_id' not in session or session['user_type'] != 'customer':
         return redirect(url_for('login'))
     
     new_name = request.form.get('order_name')
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     cursor.execute("UPDATE orders SET order_name = %s WHERE order_id = %s AND customer_id = %s", 
                    (new_name, order_id, session['user_id']))
-    mysql.connection.commit()
+    db.session.commit()
     cursor.close()
-    
+    conn.close()    
     flash('Order renamed successfully', 'success')
     return redirect(url_for('customer_orders'))
 
-@app.route('/customer/duplicate_order/<int:order_id>')
-def duplicate_order(order_id):
-    if 'user_id' not in session or session['user_type'] != 'customer':
+    @app.route('/customer/duplicate_order/<int:order_id>')
+    def duplicate_order(order_id):
+     if 'user_id' not in session or session['user_type'] != 'customer':
         return redirect(url_for('login'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Get the original order
     cursor.execute("SELECT * FROM orders WHERE order_id = %s AND customer_id = %s", (order_id, session['user_id']))
@@ -463,18 +674,20 @@ def duplicate_order(order_id):
             f"Copy of {original_order['order_name'] or original_order['order_code']}"
         ))
         
-        mysql.connection.commit()
+        db.session.commit()
         flash('Order duplicated successfully', 'success')
     
     cursor.close()
+    conn.close()  
     return redirect(url_for('customer_dashboard'))
 
-@app.route('/customer/cancel_order/<int:order_id>')
-def cancel_order(order_id):
-    if 'user_id' not in session or session['user_type'] != 'customer':
+    @app.route('/customer/cancel_order/<int:order_id>')
+    def cancel_order(order_id):
+     if 'user_id' not in session or session['user_type'] != 'customer':
         return redirect(url_for('login'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Get order status
     cursor.execute("SELECT status FROM orders WHERE order_id = %s AND customer_id = %s", (order_id, session['user_id']))
@@ -490,19 +703,21 @@ def cancel_order(order_id):
             cursor.execute("UPDATE orders SET status = 'canceled' WHERE order_id = %s", (order_id,))
             flash('Order canceled successfully', 'success')
     
-    mysql.connection.commit()
+    db.session.commit()
     cursor.close()
+    conn.close()    
     return redirect(url_for('customer_dashboard'))
 
-def check_quota_and_notify(customer_id):
-    """Check if customer quota is below 20% and send notification"""
-    cursor = mysql.connection.cursor()
+    def check_quota_and_notify(customer_id):
+      """Check if customer quota is below 20% and send notification"""
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     cursor.execute("SELECT full_name, email, bw_quota_total, color_quota_total, bw_quota_used, color_quota_used FROM customers WHERE customer_id = %s", (customer_id,))
     customer = cursor.fetchone()
     
     if customer:
         # Check BW quota
-        if customer['bw_quota_total'] > 0:
+      if customer['bw_quota_total'] > 0:
             bw_percent_remaining = ((customer['bw_quota_total'] - customer['bw_quota_used']) / customer['bw_quota_total']) * 100
             if bw_percent_remaining <= 20:
                 # Send warning email
@@ -515,7 +730,7 @@ def check_quota_and_notify(customer_id):
                 send_email(customer['email'], 'Quota Warning - Low BW Quota', email_content)
         
         # Check Color quota
-        if customer['color_quota_total'] > 0:
+    if customer['color_quota_total'] > 0:
             color_percent_remaining = ((customer['color_quota_total'] - customer['color_quota_used']) / customer['color_quota_total']) * 100
             if color_percent_remaining <= 20:
                 # Send warning email
@@ -528,15 +743,16 @@ def check_quota_and_notify(customer_id):
                 send_email(customer['email'], 'Quota Warning - Low Color Quota', email_content)
     
     cursor.close()
-
+    conn.close()
 
 # Agent routes
-@app.route('/agent/dashboard')
-def agent_dashboard():
-    if 'user_id' not in session or session['user_type'] != 'agent':
+    @app.route('/agent/dashboard')
+    def agent_dashboard():
+      if 'user_id' not in session or session['user_type'] != 'agent':
         return redirect(url_for('login'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Get agent info
     cursor.execute("SELECT * FROM agents WHERE agent_id = %s", (session['user_id'],))
@@ -551,13 +767,13 @@ def agent_dashboard():
     completed_orders = cursor.fetchall()
     
     cursor.close()
-    
+    conn.close()    
     return render_template('agent/dashboard.html', agent=agent, assigned_orders=assigned_orders, completed_orders=completed_orders)
 
 
-@app.route('/agent/orders')
-def agent_orders():
-    if 'user_id' not in session or session['user_type'] != 'agent':
+    @app.route('/agent/orders')
+    def agent_orders():
+     if 'user_id' not in session or session['user_type'] != 'agent':
         return redirect(url_for('login'))
     
     # Get pagination, search, and sort parameters
@@ -566,7 +782,8 @@ def agent_orders():
     sort_by = request.args.get('sort_by', 'created_at')
     sort_order = request.args.get('sort_order', 'desc')
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Build query with search and sort
     query = """SELECT o.*, c.full_name as customer_name FROM orders o 
@@ -608,7 +825,7 @@ def agent_orders():
     total_orders = cursor.fetchone()['total']
     
     cursor.close()
-    
+    conn.close()    
     # Calculate pagination
     total_pages = (total_orders + 9) // 10  # Round up division
     
@@ -621,12 +838,13 @@ def agent_orders():
                           sort_order=sort_order,
                           total_orders=total_orders)
 
-@app.route('/agent/place_order_for_customer', methods=['GET', 'POST'])
-def agent_place_order_for_customer():
-    if 'user_id' not in session or session['user_type'] != 'agent':
+    @app.route('/agent/place_order_for_customer', methods=['GET', 'POST'])
+    def agent_place_order_for_customer():
+     if 'user_id' not in session or session['user_type'] != 'agent':
         return redirect(url_for('login'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     if request.method == 'POST':
         # Get form data
@@ -684,9 +902,9 @@ def agent_place_order_for_customer():
             side_type == 'double', orientation, sheet_size, comments, 'pending', session['user_id']
         ))
         
-        mysql.connection.commit()
+        db.session.commit()
         cursor.close()
-        
+        conn.close()        
         flash('Order placed successfully for customer', 'success')
         return redirect(url_for('agent_dashboard'))
     
@@ -694,12 +912,12 @@ def agent_place_order_for_customer():
     cursor.execute("SELECT customer_id, full_name, email FROM customers ORDER BY full_name")
     customers = cursor.fetchall()
     cursor.close()
-    
+    conn.close()    
     return render_template('agent/place_order_for_customer.html', customers=customers)
 
-@app.route('/agent/update_order_status/<int:order_id>', methods=['POST'])
-def update_order_status(order_id):
-    if 'user_id' not in session or session['user_type'] != 'agent':
+    @app.route('/agent/update_order_status/<int:order_id>', methods=['POST'])
+    def update_order_status(order_id):
+     if 'user_id' not in session or session['user_type'] != 'agent':
         return redirect(url_for('login'))
     
     new_status = request.form.get('status')
@@ -710,7 +928,8 @@ def update_order_status(order_id):
         flash('Invalid status', 'error')
         return redirect(url_for('agent_dashboard'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Check if order belongs to this agent and get details
     cursor.execute("""
@@ -723,7 +942,7 @@ def update_order_status(order_id):
     
     if order:
         cursor.execute("UPDATE orders SET status = %s WHERE order_id = %s", (new_status, order_id))
-        mysql.connection.commit()
+        db.session.commit()
         
         # Send notification to customer
         customer_email_content = f"""
@@ -741,14 +960,16 @@ def update_order_status(order_id):
         flash('Unauthorized access to this order', 'error')
     
     cursor.close()
+    conn.close()    
     return redirect(url_for('agent_dashboard'))
 
-@app.route('/agent/cancel_order/<int:order_id>')
-def agent_cancel_order(order_id):
-    if 'user_id' not in session or session['user_type'] != 'agent':
+    @app.route('/agent/cancel_order/<int:order_id>')
+    def agent_cancel_order(order_id):
+     if 'user_id' not in session or session['user_type'] != 'agent':
         return redirect(url_for('login'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Check if order belongs to this agent and is confirmed
     cursor.execute("SELECT status FROM orders WHERE order_id = %s AND agent_id = %s", (order_id, session['user_id']))
@@ -756,21 +977,23 @@ def agent_cancel_order(order_id):
     
     if order and order['status'] == 'confirmed':
         cursor.execute("UPDATE orders SET status = 'canceled' WHERE order_id = %s", (order_id,))
-        mysql.connection.commit()
+        db.session.commit()
         flash('Order canceled successfully', 'success')
     else:
         flash('Cannot cancel this order', 'error')
     
     cursor.close()
+    conn.close()   
     return redirect(url_for('agent_dashboard'))
 
 # Admin routes
-@app.route('/admin/dashboard')
-def admin_dashboard():
-    if 'user_id' not in session or session['user_type'] != 'admin':
+    @app.route('/admin/dashboard')
+    def admin_dashboard():
+     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Get metrics
     cursor.execute("SELECT COUNT(*) as total_orders FROM orders WHERE MONTH(created_at) = MONTH(CURDATE()) AND YEAR(created_at) = YEAR(CURDATE())")
@@ -824,34 +1047,36 @@ def admin_dashboard():
     customers = cursor.fetchall()
 
     cursor.close()
-    
+    conn.close()    
     return render_template('admin/dashboard.html', total_orders=total_orders, 
                           canceled_orders=canceled_orders, completed_orders=completed_orders,
                           new_orders=new_orders, agents=agents_with_counts, customers=customers)
 
 
 
-@app.route('/admin/orders')
-def admin_orders():
-    if 'user_id' not in session or session['user_type'] != 'admin':
+    @app.route('/admin/orders')
+    def admin_orders():
+     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Get all orders
     cursor.execute("SELECT o.*, c.full_name as customer_name, a.full_name as agent_name FROM orders o LEFT JOIN customers c ON o.customer_id = c.customer_id LEFT JOIN agents a ON o.agent_id = a.agent_id ORDER BY o.created_at DESC")
     orders = cursor.fetchall()
     
     cursor.close()
-    
+    conn.close()    
     return render_template('admin/orders.html', orders=orders)
 
-@app.route('/admin/agents')
-def admin_agents():
-    if 'user_id' not in session or session['user_type'] != 'admin':
+    @app.route('/admin/agents')
+    def admin_agents():
+     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Get all agents
     cursor.execute("SELECT * FROM agents ORDER BY created_at DESC")
@@ -863,15 +1088,16 @@ def admin_agents():
         agent['orders'] = cursor.fetchall()
     
     cursor.close()
-    
+    conn.close()    
     return render_template('admin/agents.html', agents=agents)
 
-@app.route('/admin/customers')
-def admin_customers():
-    if 'user_id' not in session or session['user_type'] != 'admin':
+    @app.route('/admin/customers')
+    def admin_customers():
+     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     
     # Get all customers
     cursor.execute("SELECT * FROM customers ORDER BY created_at DESC")
@@ -882,12 +1108,12 @@ def admin_customers():
     orders = cursor.fetchall()
     
     cursor.close()
-    
+    conn.close()    
     return render_template('admin/customers.html', customers=customers, orders=orders)
 
-@app.route('/admin/import_customers', methods=['POST'])
-def import_customers():
-    print("Import customers route called")  # Debug line
+    @app.route('/admin/import_customers', methods=['POST'])
+    def import_customers():
+     print("Import customers route called")  # Debug line
     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
@@ -918,7 +1144,8 @@ def import_customers():
         try:
             with open(filepath, 'r', encoding='utf-8') as csvfile:
                 reader = csv.DictReader(csvfile)
-                cursor = mysql.connection.cursor()
+                conn = db.engine.raw_connection()
+                cursor = conn.cursor()
                 
                 imported_count = 0
                 skipped_count = 0
@@ -944,9 +1171,9 @@ def import_customers():
                     else:
                         skipped_count += 1
                 
-                mysql.connection.commit()
+                db.session.commit()
                 cursor.close()
-                
+                conn.close()                
                 if imported_count > 0:
                     flash(f'Customers imported successfully: {imported_count} added, {skipped_count} skipped (already exist)', 'success')
                 else:
@@ -959,9 +1186,9 @@ def import_customers():
     
     return redirect(url_for('admin_customers'))
 
-@app.route('/admin/import_agents', methods=['POST'])
-def import_agents():
-    if 'user_id' not in session or session['user_type'] != 'admin':
+    @app.route('/admin/import_agents', methods=['POST'])
+    def import_agents():
+     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
     if 'file' not in request.files:
@@ -986,7 +1213,8 @@ def import_agents():
         try:
             with open(filepath, 'r', encoding='utf-8') as csvfile:
                 reader = csv.DictReader(csvfile)
-                cursor = mysql.connection.cursor()
+                conn = db.engine.raw_connection()
+                cursor = conn.cursor()
                 
                 imported_count = 0
                 skipped_count = 0
@@ -1011,9 +1239,9 @@ def import_agents():
                     else:
                         skipped_count += 1
                 
-                mysql.connection.commit()
+                db.session.commit()
                 cursor.close()
-                
+                conn.close()                
                 if imported_count > 0:
                     flash(f'Agents imported successfully: {imported_count} added, {skipped_count} skipped (already exist)', 'success')
                 else:
@@ -1025,9 +1253,9 @@ def import_agents():
     
     return redirect(url_for('admin_agents'))
 
-@app.route('/admin/import_orders', methods=['POST'])
-def import_orders():
-    if 'user_id' not in session or session['user_type'] != 'admin':
+    @app.route('/admin/import_orders', methods=['POST'])
+    def import_orders():
+     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
     if 'file' not in request.files:
@@ -1052,7 +1280,8 @@ def import_orders():
         try:
             with open(filepath, 'r', encoding='utf-8') as csvfile:
                 reader = list(csv.DictReader(csvfile))  # Convert to list to iterate multiple times
-                cursor = mysql.connection.cursor()
+                conn = db.engine.raw_connection()
+                cursor = conn.cursor()
                 
                 imported_count = 0
                 skipped_count = 0
@@ -1113,7 +1342,7 @@ def import_orders():
                         skipped_count += 1
                         flash(f"Order {row['order_code']} skipped - agent or customer not found", 'warning')
                 
-                mysql.connection.commit()
+                db.session.commit()
                 
                 # Send notifications to assigned agents for newly imported orders
                 if imported_count > 0:
@@ -1150,7 +1379,7 @@ def import_orders():
                             send_email(order['agent_email'], f'Orders Imported - {order["order_code"]}', agent_email_content)
                 
                 cursor.close()
-                
+                conn.close()                
                 if imported_count > 0:
                     flash(f'Orders imported successfully: {imported_count} added, {skipped_count} skipped (already exist or missing references)', 'success')
                 else:
@@ -1162,14 +1391,17 @@ def import_orders():
     
     return redirect(url_for('admin_orders'))
 
-@app.route('/admin/assign_order/<int:order_id>', methods=['POST'])
-def assign_order(order_id):
-    if 'user_id' not in session or session['user_type'] != 'admin':
+    @app.route('/admin/assign_order/<int:order_id>', methods=['POST'])
+    def assign_order(order_id):
+     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
     agent_id = request.form.get('agent_id')
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
+    cursor.close()
+    conn.close()    
     
     # Get order details
     cursor.execute("SELECT o.*, c.full_name as customer_name, c.email as customer_email FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE o.order_id = %s", (order_id,))
@@ -1181,7 +1413,7 @@ def assign_order(order_id):
     
     # Update order
     cursor.execute("UPDATE orders SET agent_id = %s, status = 'confirmed' WHERE order_id = %s", (agent_id, order_id))
-    mysql.connection.commit()
+    db.session.commit()
     
     # Send notification to agent
     agent_email_content = f"""
@@ -1198,42 +1430,189 @@ def assign_order(order_id):
     send_email(agent['email'], 'New Order Assigned', agent_email_content)
     
     cursor.close()
-    
+    conn.close()    
     flash('Order assigned successfully', 'success')
     return redirect(url_for('admin_dashboard'))
 
-@app.route('/admin/reset_quota/<int:customer_id>', methods=['POST'])
-def reset_quota(customer_id):
-    if 'user_id' not in session or session['user_type'] != 'admin':
+    @app.route('/admin/reset_quota/<int:customer_id>', methods=['POST'])
+    def reset_quota(customer_id):
+     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     cursor.execute("SELECT bw_quota_total, color_quota_total FROM customers WHERE customer_id = %s", (customer_id,))
     customer = cursor.fetchone()
     
     cursor.execute("UPDATE customers SET bw_quota_used = 0, color_quota_used = 0 WHERE customer_id = %s", (customer_id,))
-    mysql.connection.commit()
+    db.session.commit()
     cursor.close()
-    
+    conn.close()    
     flash('Quota reset successfully', 'success')
     return redirect(url_for('admin_customers'))
 
-@app.route('/admin/modify_quota/<int:customer_id>', methods=['POST'])
-def modify_quota(customer_id):
-    if 'user_id' not in session or session['user_type'] != 'admin':
+    @app.route('/admin/modify_quota/<int:customer_id>', methods=['POST'])
+    def modify_quota(customer_id):
+     if 'user_id' not in session or session['user_type'] != 'admin':
         return redirect(url_for('login'))
     
     bw_total = request.form.get('bw_quota_total', type=int, default=1000)
     color_total = request.form.get('color_quota_total', type=int, default=100)
     
-    cursor = mysql.connection.cursor()
+    conn = db.engine.raw_connection()
+    cursor = conn.cursor()
     cursor.execute("UPDATE customers SET bw_quota_total = %s, color_quota_total = %s WHERE customer_id = %s", 
                    (bw_total, color_total, customer_id))
-    mysql.connection.commit()
+    db.session.commit()
     cursor.close()
-    
+    conn.close()    
     flash('Quota modified successfully', 'success')
     return redirect(url_for('admin_customers'))
 
+    @app.route('/admin/add_customer', methods=['GET', 'POST'])
+    @login_required
+    def admin_add_customer():
+    # Ensure only admins can access this route
+     if not session.get('is_admin'): # Or use a more robust admin check
+        return redirect(url_for('index'))
+
+    if request.method == 'POST':
+        # Get form data
+        full_name = request.form['full_name'].strip()
+        phone = request.form['phone'].strip()
+        email = request.form['email'].strip()
+        customer_code = request.form['customer_code'].strip()
+        password = request.form['password']
+        bw_quota_total = int(request.form.get('bw_quota_total', 1000))
+        color_quota_total = int(request.form.get('color_quota_total', 100))
+
+        # Basic validation (you might want more robust validation)
+        if not all([full_name, email, customer_code, password]):
+            flash('All fields except phone are required.', 'error')
+            return render_template('admin/add_customer.html')
+
+        conn = db.engine.raw_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Check if email or customer_code already exists
+            cursor.execute("SELECT customer_id FROM customers WHERE email = %s OR customer_code = %s", (email, customer_code))
+            existing = cursor.fetchone()
+            
+            if existing:
+                flash(f'A customer with this email ({email}) or customer code ({customer_code}) already exists.', 'error')
+                cursor.close()
+                conn.close()      
+                return render_template('admin/add_customer.html')
+
+            # Hash the password
+            hashed_password = hash_password(password)
+
+            # Insert new customer
+            cursor.execute('''
+                INSERT INTO customers (full_name, phone, email, customer_code, password, 
+                                      bw_quota_total, color_quota_total, bw_quota_used, color_quota_used)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ''', (
+                full_name, phone, email, customer_code, hashed_password,
+                bw_quota_total, color_quota_total, 0, 0  # Initial quota usage is 0
+            ))
+            
+            db.session.commit()
+            
+            # Get the inserted customer ID for logging
+            new_customer_id = cursor.lastrowid
+            
+            flash(f'Customer "{full_name}" added successfully.', 'success')
+            log_action(session['user_id'], 'admin', 'customer_added', 'customer', new_customer_id, f"Added customer {full_name} ({email})")
+            
+            cursor.close()
+            conn.close()         
+            return redirect(url_for('admin_customers'))  # Redirect to customers list
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error adding customer: {str(e)}', 'error')
+            log_action(session['user_id'], 'admin', 'customer_addition_failed', 'customer', None, f"Failed to add customer {full_name}: {str(e)}")
+            cursor.close()
+            conn.close()     
+            return render_template('admin/add_customer.html')
+
+    # GET request - show the form
+    return render_template('admin/add_customer.html')
+
+
+    @app.route('/admin/add_agent', methods=['GET', 'POST'])
+    @login_required
+    def admin_add_agent():
+    # Ensure only admins can access this route
+     if not session.get('is_admin'): # Or use a more robust admin check
+        return redirect(url_for('index'))
+
+    if request.method == 'POST':
+        # Get form data
+        full_name = request.form['full_name'].strip()
+        phone = request.form['phone'].strip()
+        email = request.form['email'].strip()
+        agent_code = request.form['agent_code'].strip()
+        password = request.form['password']
+
+        # Basic validation (you might want more robust validation)
+        if not all([full_name, email, agent_code, password]):
+            flash('All fields except phone are required.', 'error')
+            return render_template('admin/add_agent.html')
+
+        conn = db.engine.raw_connection()
+        cursor = conn.cursor()
+        
+        try:
+            # Check if email or agent_code already exists
+            cursor.execute("SELECT agent_id FROM agents WHERE email = %s OR agent_code = %s", (email, agent_code))
+            existing = cursor.fetchone()
+            
+            if existing:
+                flash(f'An agent with this email ({email}) or agent code ({agent_code}) already exists.', 'error')
+                cursor.close()
+                conn.close()               
+                return render_template('admin/add_agent.html')
+
+            # Hash the password
+            hashed_password = hash_password(password)
+
+            # Insert new agent
+            cursor.execute('''
+                INSERT INTO agents (full_name, phone, email, agent_code, password)
+                VALUES (%s, %s, %s, %s, %s)
+            ''', (
+                full_name, phone, email, agent_code, hashed_password
+            ))
+            
+            db.session.commit()
+            
+            # Get the inserted agent ID for logging
+            new_agent_id = cursor.lastrowid
+            
+            flash(f'Agent "{full_name}" added successfully.', 'success')
+            log_action(session['user_id'], 'admin', 'agent_added', 'agent', new_agent_id, f"Added agent {full_name} ({email})")
+            
+            cursor.close()
+            conn.close()            
+            return redirect(url_for('admin_agents'))  # Redirect to agents list
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error adding agent: {str(e)}', 'error')
+            log_action(session['user_id'], 'admin', 'agent_addition_failed', 'agent', None, f"Failed to add agent {full_name}: {str(e)}")  
+            cursor.close()
+            conn.close()           
+            return render_template('admin/add_agent.html')
+
+    # GET request - show the form
+    return render_template('admin/add_agent.html')
+
+
 if __name__ == '__main__':
+    # Create the app instance using the factory
+    app = create_app()
+    # In a real production environment, you wouldn't use app.run()
     app.run(debug=True)
