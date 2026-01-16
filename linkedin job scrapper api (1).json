@@ -34,7 +34,7 @@
     },
     {
       "parameters": {
-        "url": "https://api.apify.com/v2/datasets/jrGvj2F9XXddMfftw/items?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "url": "https://api.apify.com/v2/datasets/jrGvj2F9XXddMfftw/items?token=YOUR_APIFY_API_TOKEN",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -190,7 +190,7 @@
     },
     {
       "parameters": {
-        "url": "https://api.apify.com/v2/datasets/8Jo12nXOM3VnnVGg5/items?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "url": "https://api.apify.com/v2/datasets/8Jo12nXOM3VnnVGg5/items?token=YOUR_APIFY_API_TOKEN",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -313,7 +313,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://api.apify.com/v2/acts/curious_coder~linkedin-jobs-scraper/runs?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "url": "https://api.apify.com/v2/acts/curious_coder~linkedin-jobs-scraper/runs?token=YOUR_APIFY_API_TOKEN",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n    \"count\": 100,\n    \"scrapeCompany\": true,\n    \"urls\": [ \"{{ $json.body.link }}\"\n]\n}",
@@ -330,7 +330,7 @@
     },
     {
       "parameters": {
-        "url": "https://api.apify.com/v2/acts/curious_coder~linkedin-jobs-scraper/runs/last/dataset/items?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "url": "https://api.apify.com/v2/acts/curious_coder~linkedin-jobs-scraper/runs/last/dataset/items?token=YOUR_APIFY_API_TOKEN",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -359,7 +359,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://api.apify.com/v2/acts/vdrmota~contact-info-scraper/runs?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "url": "https://api.apify.com/v2/acts/vdrmota~contact-info-scraper/runs?token=YOUR_APIFY_API_TOKEN",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n    \"considerChildFrames\": true,\n    \"maxDepth\": 2,\n    \"maxRequests\": 9999999,\n    \"maxRequestsPerStartUrl\": 20,\n    \"maximumLeadsEnrichmentRecords\": 0,\n    \"mergeContacts\": true,\n    \"sameDomain\": true,\n    \"scrapeSocialMediaProfiles\": {\n        \"facebooks\": false,\n        \"instagrams\": false,\n        \"tiktoks\": false,\n        \"twitters\": false,\n        \"youtubes\": false\n    },\n    \"startUrls\": [\n        {\n            \"url\": \"{{ $json.body.companyWebsite }}\"\n        }\n    ],\n    \"useBrowser\": false\n} ",
@@ -390,7 +390,7 @@
     },
     {
       "parameters": {
-        "url": "https://api.apify.com/v2/acts/vdrmota~contact-info-scraper/runs/last/dataset/items?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "url": "https://api.apify.com/v2/acts/vdrmota~contact-info-scraper/runs/last/dataset/items?token=YOUR_APIFY_API_TOKEN",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
