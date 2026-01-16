@@ -5,7 +5,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     console.log('Request body:', body)
     
-    const response = await fetch('http://localhost:5678/webhook/0b915bb8-4662-4694-9d1e-010a39baa654', {
+    const response = await fetch('http://localhost:5678/webhook-test/0b915bb8-4662-4694-9d1e-010a39baa654', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
