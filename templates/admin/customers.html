@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Admin - Customers Management</h2>
+
+<div class="card">
+    <div class="card-body">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Full Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Customer Code</th>
+                    <th>BW Quota</th>
+                    <th>Color Quota</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for customer in customers %}
+                <tr>
+                    <td>{{ customer.full_name }}</td>
+                    <td>{{ customer.email }}</td>
+                    <td>{{ customer.phone }}</td>
+                    <td>{{ customer.customer_code }}</td>
+                    <td>{{ customer.bw_quota_used }} / {{ customer.bw_quota_total }}</td>
+                    <td>{{ customer.color_quota_used }} / {{ customer.color_quota_total }}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#customerOrdersModal{{ customer.customer_id }}">View Orders</button>
+                        <form method="POST" action="{{ url_for('reset_quota', customer_id=customer.customer_id) }}" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-warning" onclick="return confirm('Are you sure you want to reset this quota?')">Reset</button>
+                        </form>
+                        <button type="button" class="btn btn-sm btn-info" data-bs-toggle="modal" data-bs-target="#modifyQuotaModal{{ customer.customer_id }}">Modify</button>
+                        
+                        <!-- Customer Orders Modal -->
+                        <div class="modal fade" id="customerOrdersModal{{ customer.customer_id }}" tabindex="-1">
+                            <div class="modal-dialog modal-lg">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Orders for {{ customer.full_name }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        {% set customer_orders = [] %}
+                                        {% for order in orders if order.customer_id == customer.customer_id %}
+                                            {% if customer_orders.append(order) %}{% endif %}
+                                        {% endfor %}
+                                        
+                                        {% if customer_orders %}
+                                            <table class="table table-sm">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Order Code</th>
+                                                        <th>Status</th>
+                                                        <th>Date</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {% for order in customer_orders %}
+                                                    <tr>
+                                                        <td>{{ order.order_code }}</td>
+                                                        <td><span class="badge bg-{{ 'primary' if order.status == 'pending' else 'warning' if order.status == 'confirmed' else 'info' if order.status == 'in_progress' else 'success' if order.status == 'completed' else 'danger' }}">{{ order.status.title() }}</span></td>
+                                                        <td>{{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                                                    </tr>
+                                                    {% endfor %}
+                                                </tbody>
+                                            </table>
+                                        {% else %}
+                                            <p>No orders found for this customer.</p>
+                                        {% endif %}
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Modify Quota Modal -->
+                        <div class="modal fade" id="modifyQuotaModal{{ customer.customer_id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Modify Quota for {{ customer.full_name }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <form method="POST" action="{{ url_for('modify_quota', customer_id=customer.customer_id) }}">
+                                        <div class="modal-body">
+                                            <div class="mb-3">
+                                                <label class="form-label">BW Quota Total</label>
+                                                <input type="number" class="form-control" name="bw_quota_total" value="{{ customer.bw_quota_total }}" required>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">Color Quota Total</label>
+                                                <input type="number" class="form-control" name="color_quota_total" value="{{ customer.color_quota_total }}" required>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                            <button type="submit" class="btn btn-primary">Save Changes</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

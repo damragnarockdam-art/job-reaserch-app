@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Agent Dashboard</h2>
+
+<div class="row">
+    <div class="col-md-8">
+        <!-- Assigned Orders -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5>Assigned Orders</h5>
+            </div>
+            <div class="card-body">
+                {% if assigned_orders %}
+                    {% for order in assigned_orders %}
+                    <div class="border p-3 mb-2">
+                        <div class="row">
+                            <div class="col-md-8">
+                                <strong>Order: {{ order.order_code }}</strong><br>
+                                Customer: {{ order.customer_name }}<br>
+                                Status: <span class="badge bg-{{ 'warning' if order.status == 'confirmed' else 'info' }}">{{ order.status.title() }}</span><br>
+                                Created: {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}
+                            </div>
+                            <div class="col-md-4 text-end">
+                                <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#orderDetailsModal{{ order.order_id }}">View Details</button>
+                            </div>
+                        </div>
+                        
+                        <!-- Order Details Modal -->
+                        <div class="modal fade" id="orderDetailsModal{{ order.order_id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Order Details - {{ order.order_code }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <p><strong>Customer:</strong> {{ order.customer_name }}</p>
+                                        <p><strong>Status:</strong> {{ order.status.title() }}</p>
+                                        <p><strong>Created:</strong> {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                        <p><strong>File:</strong> {{ order.file_path or 'No file uploaded' }}</p>
+                                        <p><strong>Copies (BW):</strong> {{ order.num_copies_bw }}</p>
+                                        <p><strong>Copies (Color):</strong> {{ order.num_copies_color }}</p>
+                                        <p><strong>Double Sided:</strong> {{ 'Yes' if order.is_double_sided else 'No' }}</p>
+                                        <p><strong>Orientation:</strong> {{ order.orientation.title() }}</p>
+                                        <p><strong>Size:</strong> {{ order.sheet_size }}</p>
+                                        <p><strong>Comments:</strong> {{ order.comments or 'None' }}</p>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                        <a href="{{ url_for('duplicate_order', order_id=order.order_id) }}" class="btn btn-primary">Duplicate Order</a>
+                                        {% if order.status == 'confirmed' %}
+                                            <a href="{{ url_for('agent_cancel_order', order_id=order.order_id) }}" class="btn btn-danger">Cancel Order</a>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p>No assigned orders</p>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Completed Orders -->
+        <div class="card">
+            <div class="card-header">
+                <h5>Completed Orders</h5>
+            </div>
+            <div class="card-body">
+                {% if completed_orders %}
+                    {% for order in completed_orders %}
+                    <div class="border p-3 mb-2">
+                        <div class="row">
+                            <div class="col-md-8">
+                                <strong>Order: {{ order.order_code }}</strong><br>
+                                Customer: {{ order.customer_name }}<br>
+                                Status: <span class="badge bg-success">{{ order.status.title() }}</span><br>
+                                Created: {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}
+                            </div>
+                            <div class="col-md-4 text-end">
+                                <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#completedOrderDetailsModal{{ order.order_id }}">View Details</button>
+                            </div>
+                        </div>
+                        
+                        <!-- Completed Order Details Modal -->
+                        <div class="modal fade" id="completedOrderDetailsModal{{ order.order_id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Order Details - {{ order.order_code }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <p><strong>Customer:</strong> {{ order.customer_name }}</p>
+                                        <p><strong>Status:</strong> {{ order.status.title() }}</p>
+                                        <p><strong>Created:</strong> {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                        <p><strong>File:</strong> {{ order.file_path or 'No file uploaded' }}</p>
+                                        <p><strong>Copies (BW):</strong> {{ order.num_copies_bw }}</p>
+                                        <p><strong>Copies (Color):</strong> {{ order.num_copies_color }}</p>
+                                        <p><strong>Double Sided:</strong> {{ 'Yes' if order.is_double_sided else 'No' }}</p>
+                                        <p><strong>Orientation:</strong> {{ order.orientation.title() }}</p>
+                                        <p><strong>Size:</strong> {{ order.sheet_size }}</p>
+                                        <p><strong>Comments:</strong> {{ order.comments or 'None' }}</p>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                        <a href="{{ url_for('duplicate_order', order_id=order.order_id) }}" class="btn btn-primary">Duplicate Order</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p>No completed orders</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body text-center">
+                <h5>Assigned Orders Count</h5>
+                <h2>{{ assigned_orders|length }}</h2>
+                <p class="text-muted">Currently managing</p>
+            </div>
+        </div>
+        
+        <div class="card mt-4">
+            <div class="card-body text-center">
+                <a href="{{ url_for('agent_place_order_for_customer') }}" class="btn btn-info btn-lg w-100">
+                    <i class="fas fa-plus me-2"></i>Place Order for Customer
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+<!-- templates/admin/add_customer.html -->
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Add New Customer</h2>
+
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('admin_add_customer') }}">
+                    <div class="mb-3">
+                        <label for="full_name" class="form-label">Full Name *</label>
+                        <input type="text" class="form-control" id="full_name" name="full_name" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="phone" class="form-label">Phone</label>
+                        <input type="tel" class="form-control" id="phone" name="phone">
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email Address *</label>
+                        <input type="email" class="form-control" id="email" name="email" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="customer_code" class="form-label">Customer Code *</label>
+                        <input type="text" class="form-control" id="customer_code" name="customer_code" required minlength="5" maxlength="5">
+                        <div class="form-text">Unique 5-character code for the customer.</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Password *</label>
+                        <input type="password" class="form-control" id="password" name="password" required>
+                        <div class="form-text">Password for the customer to log in.</div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="bw_quota_total" class="form-label">BW Quota Total</label>
+                                <input type="number" class="form-control" id="bw_quota_total" name="bw_quota_total" min="0" value="1000">
+                                <div class="form-text">Default is 1000 copies.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="color_quota_total" class="form-label">Color Quota Total</label>
+                                <input type="number" class="form-control" id="color_quota_total" name="color_quota_total" min="0" value="100">
+                                <div class="form-text">Default is 100 copies.</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-success w-100 mb-3">Add Customer</button>
+                    
+                    <div class="text-center">
+                        <a href="{{ url_for('admin_customers') }}" class="text-decoration-none">Cancel and go back to Customers</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

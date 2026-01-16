@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Place Order for Customer</h2>
+
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('agent_place_order_for_customer') }}" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label for="customer_id" class="form-label">Select Customer</label>
+                        <select class="form-control" id="customer_id" name="customer_id" required>
+                            <option value="">Choose a customer...</option>
+                            {% for customer in customers %}
+                            <option value="{{ customer.customer_id }}">{{ customer.full_name }} ({{ customer.email }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="file" class="form-label">Upload File</label>
+                        <input type="file" class="form-control" id="file" name="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">
+                        <div class="form-text">Optional: Upload a file to print</div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="num_copies" class="form-label">Number of Copies</label>
+                                <input type="number" class="form-control" id="num_copies" name="num_copies" min="1" value="1" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="print_type" class="form-label">Print Type</label>
+                                <select class="form-control" id="print_type" name="print_type" required>
+                                    <option value="black">Black & White</option>
+                                    <option value="color">Color</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="side_type" class="form-label">Sides</label>
+                                <select class="form-control" id="side_type" name="side_type">
+                                    <option value="single">Single Sided</option>
+                                    <option value="double">Double Sided</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="orientation" class="form-label">Orientation</label>
+                                <select class="form-control" id="orientation" name="orientation">
+                                    <option value="portrait">Portrait</option>
+                                    <option value="landscape">Landscape</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="sheet_size" class="form-label">Sheet Size</label>
+                                <select class="form-control" id="sheet_size" name="sheet_size">
+                                    <option value="A4">A4</option>
+                                    <option value="A3">A3</option>
+                                    <option value="Letter">Letter</option>
+                                    <option value="Legal">Legal</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="comments" class="form-label">Additional Comments</label>
+                        <textarea class="form-control" id="comments" name="comments" rows="3" placeholder="Any special instructions..."></textarea>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-success btn-lg w-100">Place Order for Customer</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Agent - Orders Management</h2>
+
+<!-- Search and Sort Controls -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3">
+            <div class="col-md-4">
+                <input type="text" class="form-control" name="search" placeholder="Search orders..." value="{{ search or '' }}">
+            </div>
+            <div class="col-md-3">
+                <select name="sort_by" class="form-select">
+                    <option value="created_at" {% if sort_by == 'created_at' %}selected{% endif %}>Date</option>
+                    <option value="num_copies_bw" {% if sort_by == 'num_copies_bw' %}selected{% endif %}>BW Copies</option>
+                    <option value="num_copies_color" {% if sort_by == 'num_copies_color' %}selected{% endif %}>Color Copies</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="sort_order" class="form-select">
+                    <option value="desc" {% if sort_order == 'desc' %}selected{% endif %}>Descending</option>
+                    <option value="asc" {% if sort_order == 'asc' %}selected{% endif %}>Ascending</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-primary">Search/Sort</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Order Code</th>
+                    <th>Customer</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th>BW Copies</th>
+                    <th>Color Copies</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                <tr>
+                    <td>{{ order.order_code }}</td>
+                    <td>{{ order.customer_name }}</td>
+                    <td><span class="badge bg-{{ 'primary' if order.status == 'pending' else 'warning' if order.status == 'confirmed' else 'info' if order.status == 'in_progress' else 'success' if order.status == 'completed' else 'danger' if order.status == 'canceled' else 'secondary' }}">{{ order.status.title() }}</span></td>
+                    <td>{{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td>{{ order.num_copies_bw }}</td>
+                    <td>{{ order.num_copies_color }}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#orderDetailsModal{{ order.order_id }}">View</button>
+                        <a href="{{ url_for('duplicate_order', order_id=order.order_id) }}" class="btn btn-sm btn-outline-secondary">Duplicate</a>
+                        
+                        <!-- Order Details Modal -->
+                        <div class="modal fade" id="orderDetailsModal{{ order.order_id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Order Details - {{ order.order_code }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <p><strong>Customer:</strong> {{ order.customer_name }}</p>
+                                        <p><strong>Status:</strong> {{ order.status.title() }}</p>
+                                        <p><strong>Created:</strong> {{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                        <p><strong>File:</strong> {{ order.file_path or 'No file uploaded' }}</p>
+                                        <p><strong>Copies (BW):</strong> {{ order.num_copies_bw }}</p>
+                                        <p><strong>Copies (Color):</strong> {{ order.num_copies_color }}</p>
+                                        <p><strong>Double Sided:</strong> {{ 'Yes' if order.is_double_sided else 'No' }}</p>
+                                        <p><strong>Orientation:</strong> {{ order.orientation.title() }}</p>
+                                        <p><strong>Size:</strong> {{ order.sheet_size }}</p>
+                                        <p><strong>Comments:</strong> {{ order.comments or 'None' }}</p>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                        <a href="{{ url_for('duplicate_order', order_id=order.order_id) }}" class="btn btn-primary">Duplicate Order</a>
+                                        {% if order.status in ['confirmed', 'in_progress'] %}
+                                            <form method="POST" action="{{ url_for('update_order_status', order_id=order.order_id) }}" class="d-inline">
+                                                <select name="status" class="form-select d-inline w-auto me-2">
+                                                    <option value="confirmed" {% if order.status == 'confirmed' %}selected{% endif %}>Confirmed</option>
+                                                    <option value="in_progress" {% if order.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                                                    <option value="completed" {% if order.status == 'completed' %}selected{% endif %}>Completed</option>
+                                                </select>
+                                                <button type="submit" class="btn btn-sm btn-success">Update</button>
+                                            </form>
+                                        {% endif %}
+                                        {% if order.status == 'confirmed' %}
+                                            <a href="{{ url_for('agent_cancel_order', order_id=order.order_id) }}" class="btn btn-sm btn-danger">Cancel</a>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        
+        <!-- Pagination -->
+        {% if total_pages > 1 %}
+        <nav aria-label="Order pagination">
+            <ul class="pagination justify-content-center">
+                {% if page > 1 %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('agent_orders', page=page-1, search=search, sort_by=sort_by, sort_order=sort_order) }}">Previous</a>
+                    </li>
+                {% endif %}
+                
+                {% for p in range(max(1, page-2), min(total_pages+1, page+3)) %}
+                    <li class="page-item {% if p == page %}active{% endif %}">
+                        <a class="page-link" href="{{ url_for('agent_orders', page=p, search=search, sort_by=sort_by, sort_order=sort_order) }}">{{ p }}</a>
+                    </li>
+                {% endfor %}
+                
+                {% if page < total_pages %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('agent_orders', page=page+1, search=search, sort_by=sort_by, sort_order=sort_order) }}">Next</a>
+                    </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        
+        <div class="text-center mt-3">
+            Showing {{ (page-1)*10 + 1 }} to {{ [(page*10), total_orders]|min }} of {{ total_orders }} orders
+        </div>
+    </div>
+</div>
+{% endblock %}
