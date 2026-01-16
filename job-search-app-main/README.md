@@ -5,6 +5,13 @@
 This is a modern job search application built with Next.js, designed to help users find and apply to jobs efficiently. The app integrates with LinkedIn for job scraping using an n8n backend workflow, and includes features for fetching job listings and sending messages.
 
 ![Job Search App Screenshot](job-search-app-main/image.png)
+# Job Search App
+
+## Overview
+
+This is a modern job search application built with Next.js, designed to help users find and apply to jobs efficiently. The app integrates with LinkedIn for job scraping using an n8n backend workflow, and includes features for fetching job listings and sending messages.
+
+![Job Search App Screenshot](./image.png)
 
 ## Features
 
@@ -18,14 +25,14 @@ This is a modern job search application built with Next.js, designed to help use
 - **Frontend**: Next.js, React, TypeScript
 - **Styling**: Tailwind CSS (via components)
 - **Backend**: Next.js API Routes
-- **Automation**: n8n (workflow in `job-search-app-main/linkedin job scrapper api (1).json`)
+- **Automation**: n8n (workflow in `linkedin job scrapper api (1).json`)
 
 ## Setup
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/damragnarockdam-art/bootstrapproject.git
-   cd job-search-app-main
+   git clone https://github.com/damragnarockdam-art/job-search-app.git
+   cd job-search-app
    ```
 
 2. Install dependencies:
@@ -36,7 +43,7 @@ This is a modern job search application built with Next.js, designed to help use
    ```
 
 3. Set up the n8n workflow:
-   - Import the `job-search-app-main/linkedin job scrapper api (1).json` file into your n8n instance.
+   - Import the `linkedin job scrapper api (1).json` file into your n8n instance.
    - Configure the necessary credentials and endpoints for LinkedIn scraping.
 
 4. Run the development server:
@@ -46,11 +53,11 @@ This is a modern job search application built with Next.js, designed to help use
    pnpm dev
    ```
 
-5. Open [http://localhost:3000](http://localhost:3000) in your browser.
+5. Open http://localhost:3000 in your browser.
 
 ## n8n Workflow
 
-The `job-search-app-main/linkedin job scrapper api (1).json` file contains the n8n workflow for scraping job data from LinkedIn. To use it:
+The `linkedin job scrapper api (1).json` file contains the n8n workflow for scraping job data from LinkedIn. To use it:
 
 - Install n8n (self-hosted or cloud).
 - Import the JSON file.
