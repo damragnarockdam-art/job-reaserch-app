@@ -4,7 +4,7 @@
 
 This is a modern job search application built with Next.js, designed to help users find and apply to jobs efficiently. The app integrates with LinkedIn for job scraping using an n8n backend workflow, and includes features for fetching job listings and sending messages.
 
-![Job Search App Screenshot](image.png)
+![Job Search App Screenshot](job-search-app-main/image.png)
 
 ## Features
 
@@ -18,7 +18,7 @@ This is a modern job search application built with Next.js, designed to help use
 - **Frontend**: Next.js, React, TypeScript
 - **Styling**: Tailwind CSS (via components)
 - **Backend**: Next.js API Routes
-- **Automation**: n8n (workflow in `linkedin job scrapper api (1).json`)
+- **Automation**: n8n (workflow in `job-search-app-main/linkedin job scrapper api (1).json`)
 
 ## Setup
 
@@ -36,7 +36,7 @@ This is a modern job search application built with Next.js, designed to help use
    ```
 
 3. Set up the n8n workflow:
-   - Import the `linkedin job scrapper api (1).json` file into your n8n instance.
+   - Import the `job-search-app-main/linkedin job scrapper api (1).json` file into your n8n instance.
    - Configure the necessary credentials and endpoints for LinkedIn scraping.
 
 4. Run the development server:
@@ -50,7 +50,7 @@ This is a modern job search application built with Next.js, designed to help use
 
 ## n8n Workflow
 
-The `linkedin job scrapper api (1).json` file contains the n8n workflow for scraping job data from LinkedIn. To use it:
+The `job-search-app-main/linkedin job scrapper api (1).json` file contains the n8n workflow for scraping job data from LinkedIn. To use it:
 
 - Install n8n (self-hosted or cloud).
 - Import the JSON file.
