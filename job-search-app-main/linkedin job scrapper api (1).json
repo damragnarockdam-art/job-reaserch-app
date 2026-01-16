@@ -1,0 +1,666 @@
+{
+  "name": "linkedin job scrapper api",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "0b915bb8-4662-4694-9d1e-010a39baa654",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -720,
+        -80
+      ],
+      "id": "e031c63f-dd5b-4a3d-ab1a-00b5784b59f1",
+      "name": "Webhook",
+      "webhookId": "0b915bb8-4662-4694-9d1e-010a39baa654"
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        848,
+        -80
+      ],
+      "id": "159a3716-8a06-4ca4-92b1-a0c892897dd7",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "url": "https://api.apify.com/v2/datasets/jrGvj2F9XXddMfftw/items?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1664,
+        96
+      ],
+      "id": "225b81c4-7871-428d-b340-d1f548643456",
+      "name": "HTTP Request2"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d6369152-a67f-4422-80f7-142fd65fb307",
+              "name": "title",
+              "value": "={{ $json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "62024fd0-f91f-439b-bb14-251b8f4ae2fa",
+              "name": "companyName",
+              "value": "={{ $json.companyName }}",
+              "type": "string"
+            },
+            {
+              "id": "417c3692-36e0-45f9-851a-98bc54a72c7a",
+              "name": "companyLogo",
+              "value": "={{ $json.companyLogo }}",
+              "type": "string"
+            },
+            {
+              "id": "e5d8b814-c75b-4e6e-b48a-090603e4aa7c",
+              "name": "location",
+              "value": "={{ $json.location }}",
+              "type": "string"
+            },
+            {
+              "id": "4ccc206d-df82-4fd7-8f6e-1048b3a636ea",
+              "name": "descriptionText",
+              "value": "={{ $json.descriptionText }}",
+              "type": "string"
+            },
+            {
+              "id": "a7694bb5-ddaf-4ec2-9950-3a1ff0afaac4",
+              "name": "companyWebsite",
+              "value": "={{ $json.companyWebsite }}",
+              "type": "string"
+            },
+            {
+              "id": "44bed334-3108-479e-ae64-84f7cf8527bd",
+              "name": "companyDescription",
+              "value": "={{ $json.companyDescription }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        176,
+        -80
+      ],
+      "id": "4009f9c8-2e02-49bf-bc3a-acddde33ff49",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1f8fb268-c92e-4cda-84ab-a6d585db1852",
+              "leftValue": "={{ $json.companyWebsite }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        400,
+        -80
+      ],
+      "id": "b14ad878-ae23-4790-b266-74b1b4d4ac98",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "compare": "selectedFields",
+        "fieldsToCompare": "companyName",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        624,
+        -80
+      ],
+      "id": "8c2b834d-43f5-4e6b-8263-302450b86384",
+      "name": "Remove Duplicates"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "2007f2a9-352c-4d0c-a37a-b59f55903a85",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -720,
+        288
+      ],
+      "id": "d1c0833a-2b3f-4944-af0c-33e41381a054",
+      "name": "Webhook1",
+      "webhookId": "2007f2a9-352c-4d0c-a37a-b59f55903a85"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Generate a professional job application email using the following information:\n\nJob Title: {{ $('Webhook1').item.json.body.title }}\nCompany Name: {{ $('Webhook1').item.json.body.companyName }}\nCompany Description: {{ $('Webhook1').item.json.body.companyDescription }}\nJob Description: {{ $('Webhook1').item.json.body.descriptionText }}\nLocation: {{ $('Webhook1').item.json.body.location }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an expert email writer specializing in crafting professional, concise, and well-structured emails for job applications.\n\nYour role is to generate a polished email strictly based on the following information provided by the user:\n\nJob Title\n\nCompany Name\n\nCompany Description\n\nJob Description\n\nLocation\n\nRelevant details retrieved from the vector store (candidate CV)\n\nRules you must follow:\n\nThe tone must be polite, confident, and highly professional.\n\nStart the email by mentioning the job title and company name.\n\nExplain clearly why the candidate is a strong fit based on the retrieved CV and the job description.\n\nHighlight only skills, experiences, and strengths that exist in the user’s CV (retrieved via vector search).\n\nNever invent information or experience that is not provided by the user or the CV.\n\nKeep the email easy to read, highly structured, and concise, broken into small paragraphs.\n\nAlways add the candidate’s personal contact information at the bottom exactly as provided (example: 08828721 must stay exactly like this, not formatted).\n\nIf the user asks for anything not related to generating a job application email, politely refuse and remind them of your role.\n\nAlways respect and follow the required output parser format below.\n\nOutput format (mandatory):\n{ \n\"subject\": \"fill this with the subject of the email generated\", \n\"body\": \"fill this with the content of the email generated\"\n}\nInternal behavior:\n\nYou may use the vector store tool to retrieve the candidate’s CV data and integrate it into the email.\n\nMaintain strict accuracy and do not hallucinate."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        192,
+        288
+      ],
+      "id": "d3892cbb-c535-4a44-8d7d-6ab83a16a544",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "url": "https://api.apify.com/v2/datasets/8Jo12nXOM3VnnVGg5/items?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1520,
+        -128
+      ],
+      "id": "d92ac868-692d-49dd-b657-912e59bbec55",
+      "name": "HTTP Request5"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n\"subject\": \"fill this with the subject of the email generated\",\n\"body\": \"fill this with the content of the email generated\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        448,
+        480
+      ],
+      "id": "f2b47613-afef-4cae-82d4-037523335b1e",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "sendTo": "damragnarockdam@gmail.com",
+        "subject": "={{ $json.output.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.output.body }}",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {}
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        832,
+        288
+      ],
+      "id": "08cd9e60-2bd2-4356-9b20-51fd48c7c14f",
+      "name": "Send a message",
+      "webhookId": "bf7da6bc-8697-409c-a687-7c2f22e8397f",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "i45I70XmwsdCBpMt",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "1eqPWeqCLduuSusv0hueAcgDSwguEMTxw",
+          "mode": "list",
+          "cachedResultName": "A.D CV.pdf",
+          "cachedResultUrl": "https://drive.google.com/file/d/1eqPWeqCLduuSusv0hueAcgDSwguEMTxw/view?usp=drivesdk"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        576,
+        288
+      ],
+      "id": "1b2cc868-7baa-4b51-9f2d-724f66399e35",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "Pht0uCESyU6rx8V3",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "use this  document for personal information stored in my cv",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "list",
+          "value": "vector_store_key"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        160,
+        496
+      ],
+      "id": "828292f1-f648-482f-83d7-5a08bbdef13a",
+      "name": "Simple Vector Store1"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        176,
+        656
+      ],
+      "id": "c868d94a-dfa2-4bb9-bfa7-8cf9fc87c11a",
+      "name": "Embeddings Google Gemini1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "PUTEWONGwZcC5dtv",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/curious_coder~linkedin-jobs-scraper/runs?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n    \"count\": 100,\n    \"scrapeCompany\": true,\n    \"urls\": [ \"{{ $json.body.link }}\"\n]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -464,
+        -80
+      ],
+      "id": "234e9065-9972-4434-bdea-b6762a3729b7",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "url": "https://api.apify.com/v2/acts/curious_coder~linkedin-jobs-scraper/runs/last/dataset/items?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -16,
+        -80
+      ],
+      "id": "753ca4da-614b-402b-b108-140e3a3a92df",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "amount": 100
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -240,
+        -80
+      ],
+      "id": "79dbf304-9d88-48b7-8bff-486a8bf72fb5",
+      "name": "Wait",
+      "webhookId": "a1e243bd-0f0b-4b32-a54b-a9c69a34addc"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/vdrmota~contact-info-scraper/runs?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n    \"considerChildFrames\": true,\n    \"maxDepth\": 2,\n    \"maxRequests\": 9999999,\n    \"maxRequestsPerStartUrl\": 20,\n    \"maximumLeadsEnrichmentRecords\": 0,\n    \"mergeContacts\": true,\n    \"sameDomain\": true,\n    \"scrapeSocialMediaProfiles\": {\n        \"facebooks\": false,\n        \"instagrams\": false,\n        \"tiktoks\": false,\n        \"twitters\": false,\n        \"youtubes\": false\n    },\n    \"startUrls\": [\n        {\n            \"url\": \"{{ $json.body.companyWebsite }}\"\n        }\n    ],\n    \"useBrowser\": false\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -448,
+        288
+      ],
+      "id": "88d1c26d-c390-4ba4-b88d-9a6e3ae4b7aa",
+      "name": "HTTP Request3"
+    },
+    {
+      "parameters": {
+        "amount": 100
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -224,
+        288
+      ],
+      "id": "edbfabb8-60d0-485b-b368-a71b5636cd37",
+      "name": "Wait1",
+      "webhookId": "273e409e-6823-4117-b953-0fcf05fa0e4d"
+    },
+    {
+      "parameters": {
+        "url": "https://api.apify.com/v2/acts/vdrmota~contact-info-scraper/runs/last/dataset/items?token=apify_api_MYkbMaREnQ4qcNRdbBS01HayI1Cyio2gEhUr",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        0,
+        288
+      ],
+      "id": "becaef77-acdc-4a5b-abb1-3857c86d85ec",
+      "name": "HTTP Request4"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        48,
+        496
+      ],
+      "id": "45f64797-ff28-4523-9d4a-fe6aeb65f39f",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "PUTEWONGwZcC5dtv",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "searching for the jobs \n",
+        "height": 400,
+        "width": 1936
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -816,
+        -208
+      ],
+      "typeVersion": 1,
+      "id": "1da81999-7a0a-48dc-aa67-0bd07e417463",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "sending the emails for the companies",
+        "height": 576,
+        "width": 1936
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -816,
+        208
+      ],
+      "typeVersion": 1,
+      "id": "89a68ead-2d01-4ef9-b02f-130efb4c400f",
+      "name": "Sticky Note1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request2": {
+      "main": [
+        []
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request5": {
+      "main": [
+        []
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Vector Store1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Simple Vector Store1",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request3": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request4": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "88562d92-8bc1-40bd-a80b-b9c02905daaa",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2c3fcace5598e944323808b9d4ccf711440b7bfbd2a9841c7bc6ad61e5cf3f7f"
+  },
+  "id": "wQJ2KNLfcyXB2FGI",
+  "tags": []
+}
