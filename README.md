@@ -4,14 +4,14 @@
 
 This is a modern job search application built with Next.js, designed to help users find and apply to jobs efficiently. The app integrates with LinkedIn for job scraping using an n8n backend workflow, and includes features for fetching job listings and sending messages.
 
-![Job Search App Screenshot](job-search-app-main/image.png)
+![Job Search App Screenshot](./image.png)
 # Job Search App
 
 ## Overview
 
 This is a modern job search application built with Next.js, designed to help users find and apply to jobs efficiently. The app integrates with LinkedIn for job scraping using an n8n backend workflow, and includes features for fetching job listings and sending messages.
 
-![Job Search App Screenshot](./image.png)
+![Job Search App Screenshot](./n8n.png)
 
 ## Features
 
