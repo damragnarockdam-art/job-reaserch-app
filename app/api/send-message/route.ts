@@ -4,7 +4,15 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     
-    const response = await fetch('http://localhost:5678/webhook/2007f2a9-352c-4d0c-a37a-b59f55903a85', {
+    const webhookUrl = process.env.NEXT_PUBLIC_N8N_SEND_MESSAGE_WEBHOOK
+    if (!webhookUrl) {
+      return NextResponse.json(
+        { error: 'Webhook URL not configured' },
+        { status: 500 }
+      )
+    }
+    
+    const response = await fetch(webhookUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
